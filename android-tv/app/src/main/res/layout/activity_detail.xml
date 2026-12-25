@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:id="@+id/backdrop" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:contentDescription="@null" android:scaleType="centerCrop" />
+    <View android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/scrim_left" />
+    <View android:layout_width="match_parent" android:layout_height="260dp" android:layout_gravity="bottom"
+        android:background="@drawable/scrim_bottom" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
+        android:baselineAligned="false" android:orientation="horizontal" android:padding="56dp">
+        <LinearLayout android:layout_width="430dp" android:layout_height="match_parent"
+            android:gravity="center_vertical" android:orientation="vertical">
+            <TextView android:id="@+id/name" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:ellipsize="end" android:maxLines="3" android:textSize="38sp" android:textStyle="bold"
+                android:textColor="@color/texto" />
+            <TextView android:id="@+id/meta" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" android:textSize="18sp" android:textColor="@color/acento" />
+            <TextView android:id="@+id/overview" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="14dp" android:ellipsize="end" android:lineSpacingMultiplier="1.2"
+                android:maxLines="7" android:textSize="17sp" android:textColor="#D5DAE2" />
+            <Button android:id="@+id/play" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="26dp" android:background="@drawable/button_bg"
+                android:paddingStart="32dp" android:paddingEnd="32dp" android:paddingTop="12dp" android:paddingBottom="12dp"
+                android:text="▶  Reproducir" android:textAllCaps="false" android:textSize="20sp" android:textStyle="bold"
+                android:textColor="@color/button_text" />
+        </LinearLayout>
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/episodes" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_marginStart="40dp" android:layout_weight="1" android:clipToPadding="false" />
+    </LinearLayout>
+</FrameLayout>

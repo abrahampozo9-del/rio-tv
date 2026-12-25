@@ -1,0 +1,140 @@
+package tv.aliosa
+
+import android.content.Intent
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.ImageView
+import android.widget.TextView
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+
+class DetailActivity : Screen() {
+
+    private lateinit var item: Item
+    private var shownEpisodes: List<Item>? = null
+    private var openedId: String? = null
+    private var loadJob: Job? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_detail)
+        item = LibraryActivity.itemFromBundle(intent.getBundleExtra("item")!!)
+        findViewById<TextView>(R.id.name).text = item.seriesName ?: item.name
+        findViewById<TextView>(R.id.meta).text = item.details
+        findViewById<TextView>(R.id.overview).text = item.overview ?: ""
+        if (Prefs.bigText) { // para que el botón quepa siempre
+            findViewById<TextView>(R.id.name).maxLines = 2
+            findViewById<TextView>(R.id.overview).maxLines = 4
+        }
+        Images.load(Jellyfin.backdropUrl(item.seriesId ?: item.id), findViewById(R.id.backdrop), 960)
+        val play = findViewById<Button>(R.id.play)
+        findViewById<RecyclerView>(R.id.episodes).layoutManager = LinearLayoutManager(this)
+
+        if (item.type == "Series") {
+            play.visibility = View.GONE
+        } else {
+            showPosition()
+            play.setOnClickListener { playItem(item) }
+            play.requestFocus()
+        }
+    }
+
+    /** Al volver del reproductor se pregunta al servidor por dónde se quedó. */
+    override fun onResume() {
+        super.onResume()
+        loadJob?.cancel()
+        loadJob = CoroutineScope(Dispatchers.Main).launch {
+            try {
+                if (item.type == "Series") {
+                    showEpisodes(Jellyfin.episodes(item.id))
+                } else {
+                    item = Jellyfin.item(item.id)
+                    showPosition()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Una película se puede intentar ver igual; una serie sin episodios no dice nada
+                if (item.type == "Series" && shownEpisodes == null) {
+                    findViewById<TextView>(R.id.overview).text = Jellyfin.explain(e)
+                }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        loadJob?.cancel()
+        super.onDestroy()
+    }
+
+    private fun showPosition() {
+        val min = item.positionTicks / 10_000_000 / 60
+        findViewById<Button>(R.id.play).text =
+            if (item.positionTicks > 0) "▶  Continuar (min $min)" else "▶  Reproducir"
+    }
+
+    private fun showEpisodes(eps: List<Item>) {
+        if (eps == shownEpisodes) return
+        shownEpisodes = eps
+        // Lo último que se abrió; si no, por donde se iba: el empezado o el primero sin ver
+        val focus = listOf<(Item) -> Boolean>({ it.id == openedId }, { it.positionTicks > 0 }, { !it.played })
+            .map { eps.indexOfFirst(it) }.firstOrNull { it >= 0 } ?: 0
+        val list = findViewById<RecyclerView>(R.id.episodes)
+        list.adapter = EpisodeAdapter(eps, focus) { ep ->
+            openedId = ep.id
+            playItem(ep)
+        }
+        list.scrollToPosition(focus)
+    }
+
+    private fun playItem(item: Item) {
+        startActivity(Intent(this, PlayerActivity::class.java)
+            .putExtra("item", LibraryActivity.itemToBundle(item)))
+    }
+}
+
+class EpisodeAdapter(
+    private val items: List<Item>,
+    private var focusPosition: Int,
+    private val onClick: (Item) -> Unit
+) : RecyclerView.Adapter<EpisodeAdapter.Holder>() {
+
+    class Holder(v: View) : RecyclerView.ViewHolder(v) {
+        val name: TextView = v.findViewById(R.id.name)
+        val sub: TextView = v.findViewById(R.id.sub)
+        val logo: ImageView = v.findViewById(R.id.logo)
+    }
+
+    override fun getItemCount() = items.size
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder =
+        Holder(LayoutInflater.from(parent.context).inflate(R.layout.item_row, parent, false))
+
+    override fun onBindViewHolder(holder: Holder, position: Int) {
+        val ep = items[position]
+        val tag = listOfNotNull(
+            ep.parentIndexNumber?.let { "T$it" },
+            ep.indexNumber?.let { "E$it" }
+        ).joinToString(" ")
+        holder.name.text = if (tag.isEmpty()) ep.name else "$tag · ${ep.name}"
+        holder.sub.text = when {
+            ep.progressPercent in 1..99 -> "Empezado (${ep.progressPercent}%)"
+            ep.played -> "Visto"
+            else -> ""
+        }
+        holder.sub.visibility = if (holder.sub.text.isEmpty()) View.GONE else View.VISIBLE
+        holder.logo.visibility = View.GONE
+        holder.itemView.setOnClickListener { onClick(ep) }
+        if (position == focusPosition) {
+            focusPosition = -1
+            holder.itemView.post { holder.itemView.requestFocus() }
+        }
+    }
+}

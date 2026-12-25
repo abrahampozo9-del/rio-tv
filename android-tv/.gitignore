@@ -1,0 +1,18 @@
+*.iml
+.gradle/
+local.properties
+/build/
+/app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+# Nunca subir películas, música ni secretos
+*.mkv
+*.mp4
+*.avi
+*.mp3
+*.flac
+.env
+*.keystore
+*.jks
+keystore.properties

@@ -1,0 +1,22 @@
+# Nunca subir contenido personal ni secretos
+*.mkv
+*.mp4
+*.avi
+*.mov
+*.mp3
+*.flac
+*.m4a
+Media/
+Peliculas/
+Series/
+Musica/
+.env
+*.key
+*.pem
+config.local.*
+
+# Firma de la app
+*.keystore
+*.jks
+keystore.properties
+*.apk

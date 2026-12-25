@@ -1,0 +1,462 @@
+package tv.aliosa
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.util.LruCache
+import android.widget.ImageView
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlin.math.abs
+import java.security.MessageDigest
+import java.util.UUID
+
+object Prefs {
+    private fun sp(c: Context): SharedPreferences = c.getSharedPreferences("aliosa", Context.MODE_PRIVATE)
+    var server: String
+        get() = sp(App.ctx).getString("server", "")!!.trimEnd('/')
+        set(v) = sp(App.ctx).edit().putString("server", v.trim().trimEnd('/')).apply()
+    var user: String
+        get() = sp(App.ctx).getString("user", "")!!
+        set(v) = sp(App.ctx).edit().putString("user", v).apply()
+    var token: String?
+        get() = sp(App.ctx).getString("token", null)
+        set(v) = sp(App.ctx).edit().putString("token", v).apply()
+    var userId: String?
+        get() = sp(App.ctx).getString("userId", null)
+        set(v) = sp(App.ctx).edit().putString("userId", v).apply()
+    fun position(itemId: String): Long = sp(App.ctx).getLong("pos_$itemId", 0)
+    fun savePosition(itemId: String, ticks: Long) = sp(App.ctx).edit().apply {
+        if (ticks > 0) putLong("pos_$itemId", ticks) else remove("pos_$itemId")
+    }.apply()
+    /** Las cámaras de casa. Se escriben en la tele y no salen de ella. */
+    var cameras: List<Camera>
+        get() {
+            val p = sp(App.ctx)
+            p.getString("cameras", null)?.let { return Camera.listFromJson(it) }
+            // La 2.6 guardaba una sola
+            val address = p.getString("cameraAddress", "")!!
+            return if (address.isEmpty()) emptyList() else listOf(Camera(
+                "Casa", address, p.getString("cameraUser", "")!!, p.getString("cameraPass", "")!!, p.getInt("cameraStream", -1)
+            ))
+        }
+        set(v) = sp(App.ctx).edit().putString("cameras", Camera.listToJson(v))
+            .remove("cameraAddress").remove("cameraUser").remove("cameraPass").remove("cameraStream").apply()
+    var lastCamera: Int
+        get() = sp(App.ctx).getInt("lastCamera", 0)
+        set(v) = sp(App.ctx).edit().putInt("lastCamera", v).apply()
+    var bigText: Boolean
+        get() = sp(App.ctx).getBoolean("bigText", false)
+        set(v) = sp(App.ctx).edit().putBoolean("bigText", v).apply()
+    /** Último canal visto en TV y la lista desde la que se vio. */
+    var lastChannel: String?
+        get() = sp(App.ctx).getString("lastChannel", null)
+        set(v) = sp(App.ctx).edit().putString("lastChannel", v).apply()
+    var lastSection: String?
+        get() = sp(App.ctx).getString("lastSection", null)
+        set(v) = sp(App.ctx).edit().putString("lastSection", v).apply()
+    val deviceId: String
+        get() {
+            var id = sp(App.ctx).getString("deviceId", null)
+            if (id == null) {
+                id = UUID.randomUUID().toString()
+                sp(App.ctx).edit().putString("deviceId", id).apply()
+            }
+            return id
+        }
+    val loggedIn: Boolean get() = !token.isNullOrEmpty() && !userId.isNullOrEmpty()
+}
+
+data class Item(
+    val id: String,
+    val name: String,
+    val type: String,
+    val year: Int?,
+    val overview: String?,
+    val seriesName: String?,
+    val indexNumber: Int?,
+    val parentIndexNumber: Int?,
+    val positionTicks: Long,
+    val runtimeTicks: Long,
+    val playedPercentage: Double?,
+    val seriesId: String? = null,
+    val played: Boolean = false
+) {
+    val progressPercent: Int
+        get() = when {
+            playedPercentage != null -> playedPercentage.toInt().coerceIn(0, 100)
+            runtimeTicks > 0 && positionTicks > 0 -> (positionTicks * 100 / runtimeTicks).toInt().coerceIn(0, 100)
+            else -> 0
+        }
+    /** Una línea para la ficha: episodio, año, duración. */
+    val details: String
+        get() {
+            val minutes = runtimeTicks / 10_000_000 / 60
+            return listOfNotNull(
+                parentIndexNumber?.let { s -> indexNumber?.let { e -> "T$s E$e" } },
+                name.takeIf { seriesName != null },
+                year?.toString(),
+                when {
+                    minutes <= 0 -> null
+                    minutes < 60 -> "$minutes min"
+                    else -> "${minutes / 60} h ${minutes % 60} min"
+                }
+            ).joinToString("  ·  ")
+        }
+    val subtitle: String
+        get() = listOfNotNull(
+            seriesName,
+            parentIndexNumber?.let { s -> indexNumber?.let { e -> "T${s} E$e" } },
+            year?.toString()
+        ).joinToString(" · ")
+}
+
+object Jellyfin {
+    /** Último aviso de "reproducción parada", que puede seguir viajando al servidor. */
+    @Volatile private var stopReport: Job? = null
+
+    /** Espera (como mucho 4 s) a que el servidor sepa dónde se paró, antes de volver a preguntarle. */
+    private suspend fun awaitStopReport() {
+        withTimeoutOrNull(4000) { stopReport?.join() }
+    }
+
+    fun authHeader(t: String? = Prefs.token): String {
+        val base = "MediaBrowser Client=\"Aliosa TV\", Device=\"Chromecast\", " +
+            "DeviceId=\"${Prefs.deviceId}\", Version=\"2\""
+        return if (t.isNullOrEmpty()) base else "$base, Token=\"$t\""
+    }
+
+    private fun request(
+        method: String, path: String, body: JSONObject? = null,
+        server: String = Prefs.server, token: String? = Prefs.token
+    ): String {
+        val conn = URL(server + path).openConnection() as HttpURLConnection
+        conn.requestMethod = method
+        conn.useCaches = false
+        conn.connectTimeout = 10000
+        conn.readTimeout = 20000
+        conn.setRequestProperty("Authorization", authHeader(token))
+        conn.setRequestProperty("Accept", "application/json")
+        if (body != null) {
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+        }
+        val code = conn.responseCode
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        val text = stream?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
+        if (code !in 200..299) throw RuntimeException("HTTP $code")
+        return text
+    }
+
+    suspend fun login(server: String, user: String, pass: String) = withContext(Dispatchers.IO) {
+        val address = normalize(server)
+        val body = JSONObject().put("Username", user).put("Pw", pass)
+        val res = JSONObject(request("POST", "/Users/AuthenticateByName", body, address, null))
+        // Solo se cambia lo guardado cuando ha ido bien: un error al teclear no cierra la sesión
+        Prefs.server = address
+        Prefs.token = res.getString("AccessToken")
+        Prefs.userId = res.getJSONObject("User").getString("Id")
+        Prefs.user = user
+    }
+
+    /** Admite la dirección escrita sin «http://» o sin puerto, como 192.168.1.50. */
+    fun normalize(server: String): String {
+        val s = server.trim().trimEnd('/')
+        if (s.contains("://")) return s
+        return if (s.contains(":")) "http://$s" else "http://$s:8096"
+    }
+
+    /** Si Jellyfin no reconoce una película la llama como su archivo: «Título [1080p]…» es «Título». */
+    fun cleanName(name: String): String = name.substringBefore("[").trim().ifEmpty { name }
+
+    private fun parseItems(arr: JSONArray): List<Item> = (0 until arr.length()).map { i ->
+        val o = arr.getJSONObject(i)
+        val ud = o.optJSONObject("UserData")
+        val position = ud?.optLong("PlaybackPositionTicks", 0) ?: 0
+        Item(
+            id = o.getString("Id"),
+            name = cleanName(o.optString("Name", "Sin título")),
+            type = o.optString("Type", ""),
+            year = if (o.has("ProductionYear")) o.optInt("ProductionYear") else null,
+            overview = o.optString("Overview").ifEmpty { null },
+            seriesName = o.optString("SeriesName").ifEmpty { null },
+            indexNumber = if (o.has("IndexNumber")) o.optInt("IndexNumber") else null,
+            parentIndexNumber = if (o.has("ParentIndexNumber")) o.optInt("ParentIndexNumber") else null,
+            // Si el servidor ha perdido el minuto, vale el que se apuntó en la tele
+            // (en lo ya visto no: se terminó, quizá en otro aparato)
+            positionTicks = if (position > 0 || ud?.optBoolean("Played") == true) position else Prefs.position(o.getString("Id")),
+            runtimeTicks = o.optLong("RunTimeTicks", 0),
+            playedPercentage = ud?.let { if (position > 0 && it.has("PlayedPercentage")) it.optDouble("PlayedPercentage") else null },
+            seriesId = o.optString("SeriesId").ifEmpty { null },
+            played = ud?.optBoolean("Played") ?: false
+        )
+    }
+
+    suspend fun item(itemId: String): Item = withContext(Dispatchers.IO) {
+        awaitStopReport()
+        val uid = Prefs.userId ?: throw RuntimeException("Sin sesión")
+        parseItems(JSONArray().put(JSONObject(request("GET", "/Users/$uid/Items/$itemId")))).first()
+    }
+
+    suspend fun items(includeTypes: String): List<Item> = withContext(Dispatchers.IO) {
+        awaitStopReport()
+        val uid = Prefs.userId ?: throw RuntimeException("Sin sesión")
+        val q = "IncludeItemTypes=$includeTypes&Recursive=true&Fields=Overview,ProductionYear" +
+            "&SortBy=SortName&SortOrder=Ascending"
+        val res = JSONObject(request("GET", "/Users/$uid/Items?$q"))
+        parseItems(res.optJSONArray("Items") ?: JSONArray())
+    }
+
+    /** Lo último añadido al catálogo, o null si está vacío. */
+    suspend fun latest(): Item? = withContext(Dispatchers.IO) {
+        val uid = Prefs.userId ?: throw RuntimeException("Sin sesión")
+        val q = "IncludeItemTypes=Movie,Series&Recursive=true&ImageTypes=Backdrop" +
+            "&SortBy=DateCreated&SortOrder=Descending&Limit=1"
+        val res = JSONObject(request("GET", "/Users/$uid/Items?$q"))
+        parseItems(res.optJSONArray("Items") ?: JSONArray()).firstOrNull()
+    }
+
+    suspend fun resume(): List<Item> = withContext(Dispatchers.IO) {
+        awaitStopReport()
+        val uid = Prefs.userId ?: throw RuntimeException("Sin sesión")
+        val res = JSONObject(
+            request("GET", "/Users/$uid/Items/Resume?Limit=30&Fields=Overview,ProductionYear&MediaTypes=Video")
+        )
+        parseItems(res.optJSONArray("Items") ?: JSONArray())
+    }
+
+    suspend fun episodes(seriesId: String): List<Item> = withContext(Dispatchers.IO) {
+        awaitStopReport()
+        val uid = Prefs.userId ?: throw RuntimeException("Sin sesión")
+        val res = JSONObject(request("GET", "/Shows/$seriesId/Episodes?userId=$uid&Fields=Overview"))
+        parseItems(res.optJSONArray("Items") ?: JSONArray())
+    }
+
+    fun imageUrl(itemId: String, maxHeight: Int = 450): String =
+        "${Prefs.server}/Items/$itemId/Images/Primary?maxHeight=$maxHeight"
+
+    fun backdropUrl(itemId: String): String =
+        "${Prefs.server}/Items/$itemId/Images/Backdrop?maxWidth=960&quality=80"
+
+    /**
+     * Devuelve la URL reproducible (directa o transcodificada HLS) para un ítem. Hay que pedirla con `authHeader`.
+     * Llega tal cual siempre que se puede; `convert` es para lo que la tele no ha sabido reproducir así.
+     */
+    suspend fun playbackUrl(item: Item, convert: Convert = Convert.NOTHING): Pair<String, String> = withContext(Dispatchers.IO) {
+        val uid = Prefs.userId ?: throw RuntimeException("Sin sesión")
+        val audio = Playable.audioCodecs()
+        val body = JSONObject()
+            .put("UserId", uid)
+            .put("DeviceProfile", Playable.profile(convert, audio))
+            .put("StartTimeTicks", item.positionTicks)
+            .put("IsPlayback", true)
+            .put("AutoOpenLiveStream", true)
+            // Sin subtítulos: para incrustarlos, el PC tarda un minuto o más antes de dar la primera imagen
+            .put("MediaSourceId", item.id)
+            .put("SubtitleStreamIndex", -1)
+        if (convert != Convert.NOTHING) body.put("EnableDirectPlay", false).put("EnableDirectStream", false)
+            .put(if (convert == Convert.ALL) "AllowVideoStreamCopy" else "AllowAudioStreamCopy", false)
+        fun ask() = JSONObject(request("POST", "/Items/${item.id}/PlaybackInfo", body))
+        var res = ask()
+        fun source() = res.optJSONArray("MediaSources")?.optJSONObject(0)
+        // Con otra pista de sonido que sí suene, no hace falta convertir nada
+        source()?.takeIf { !it.optBoolean("SupportsDirectPlay") }?.let { Playable.otherAudio(it, audio) }?.let {
+            body.put("AudioStreamIndex", it)
+            res = ask()
+        }
+        val sessionId = res.optString("PlaySessionId", "")
+        source()?.let { src ->
+            val direct = src.optString("DirectStreamUrl")
+            val trans = src.optString("TranscodingUrl")
+            val path = when {
+                src.optBoolean("SupportsDirectPlay") && direct.isNotEmpty() -> direct
+                trans.isNotEmpty() -> trans.replace(Regex("&Subtitle(StreamIndex|Method)=[^&]*"), "")
+                direct.isNotEmpty() -> direct
+                else -> ""
+            }
+            if (path.isNotEmpty()) {
+                val url = if (path.startsWith("http")) path else Prefs.server + path
+                return@withContext url to sessionId
+            }
+        }
+        // Último recurso: stream directo
+        val kind = if (item.type == "Audio") "Audio" else "Videos"
+        "${Prefs.server}/$kind/${item.id}/stream?static=true" to sessionId
+    }
+
+    /** Avisa de que se ha parado; sigue aunque se cierre la pantalla del reproductor. */
+    fun reportStopped(itemId: String, sessionId: String, positionTicks: Long) {
+        stopReport = CoroutineScope(Dispatchers.IO).launch {
+            report(Event.STOP, itemId, sessionId, positionTicks, paused = true)
+        }
+    }
+
+    enum class Event(val path: String) {
+        START("/Sessions/Playing"),
+        PROGRESS("/Sessions/Playing/Progress"),
+        STOP("/Sessions/Playing/Stopped")
+    }
+
+    /** Cuenta al servidor por dónde va la reproducción. Si falla, no se molesta a quien está viendo. */
+    suspend fun report(event: Event, itemId: String, sessionId: String, positionTicks: Long, paused: Boolean) {
+        withContext(Dispatchers.IO) {
+            try {
+                val body = JSONObject()
+                    .put("ItemId", itemId)
+                    .put("PlaySessionId", sessionId)
+                    .put("PositionTicks", positionTicks)
+                    .put("IsPaused", paused)
+                    .put("CanSeek", true)
+                request("POST", event.path, body)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    /** El fallo, dicho de forma que se sepa qué hacer. */
+    fun explain(e: Exception): String =
+        if (e.message == "HTTP 401") "La sesión ha caducado. Vuelve al inicio y entra otra vez en «Servidor y cuenta»."
+        else "No se pudo conectar con el PC. Revisa que esté encendido y en la misma red. (${e.message})"
+}
+
+object Images {
+    // Como mucho un octavo de la memoria de la app: el Chromecast va justo
+    private val cache = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 8).toInt()) {
+        override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
+    }
+    private val scope = CoroutineScope(Dispatchers.Main)
+    private val slots = Semaphore(6) // al pasar deprisa no se piden decenas de imágenes a la vez
+    private val broken = mutableSetOf<String>() // no se pueden dibujar (los .svg): no se vuelve a probar hasta reabrir
+    private val backgrounds = mutableMapOf<String, Int?>()
+
+    /** Carga una imagen reducida a unos `maxPx` píxeles de lado; si falla, el hueco queda vacío.
+     *  Con `keepOld`, la imagen anterior sigue puesta hasta que llega la nueva. */
+    fun load(
+        url: String?, view: ImageView, maxPx: Int = 480,
+        keepOld: Boolean = false, onReady: (Bitmap) -> Unit = {}
+    ) {
+        view.tag = url
+        val ready = url?.let { cache.get(it) }
+        view.animate().cancel()
+        view.alpha = 1f
+        if (ready != null || url == null || !keepOld) view.setImageBitmap(ready)
+        ready?.let(onReady)
+        if (url == null || ready != null || url in broken) return
+        scope.launch {
+            val bmp = slots.withPermit {
+                if (view.tag != url) return@launch // la tarjeta ya enseña otra cosa
+                cache.get(url) ?: withContext(Dispatchers.IO) { fetch(url, maxPx) }
+            }
+            if (bmp == null) {
+                if (view.tag == url) view.setImageBitmap(null)
+                return@launch
+            }
+            cache.put(url, bmp)
+            if (view.tag == url) {
+                view.setImageBitmap(bmp)
+                onReady(bmp)
+                view.alpha = 0f
+                view.animate().alpha(1f).setDuration(200).start()
+            }
+        }
+    }
+
+    /** `backgroundFor`, calculado una sola vez por logo. */
+    fun background(url: String?, logo: Bitmap): Int? =
+        if (url == null) backgroundFor(logo) else backgrounds.getOrPut(url) { backgroundFor(logo) }
+
+    /** Fondo que necesita un logo para verse bien sobre la tarjeta oscura; null, si ya se ve. */
+    fun backgroundFor(logo: Bitmap): Int? {
+        val n = 48
+        val small = IntArray(n * n)
+        Bitmap.createScaledBitmap(logo, n, n, true).getPixels(small, 0, n, 0, 0, n, n)
+        // Trae su propio fondo: se extiende a toda la tarjeta para que no parezca un recuadro
+        val corners = listOf(1 to 1, n - 2 to 1, 1 to n - 2, n - 2 to n - 2).map { (x, y) -> small[y * n + x] }
+        if (corners.all { Color.alpha(it) > 250 && abs(brightness(it) - brightness(corners[0])) < 12 }) {
+            return corners[0]
+        }
+        var dark = 0
+        var light = 0
+        var all = 0
+        var sum = 0.0
+        for (c in small) {
+            if (Color.alpha(c) < 128) continue
+            all++
+            val b = brightness(c)
+            sum += b
+            if (b < 60) dark++ else if (b > 200) light++
+        }
+        // Oscuro del todo, o con letras oscuras que se perderían
+        return if (sum < all * 80 || (dark > all * 0.07 && dark > light * 0.7)) LIGHT else null
+    }
+
+    private fun brightness(c: Int) = 0.3 * Color.red(c) + 0.59 * Color.green(c) + 0.11 * Color.blue(c)
+
+    private const val LIGHT = 0xFFE6EAF0.toInt()
+
+    private fun fetch(url: String, maxPx: Int): Bitmap? = try {
+        val bytes = bytes(url)
+        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, size)
+        var sample = 1
+        while (maxOf(size.outWidth, size.outHeight) / (sample * 2) >= maxPx) sample *= 2
+        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+        if (bmp == null) scope.launch { broken.add(url) }
+        bmp
+    } catch (_: Exception) {
+        null
+    }
+
+    /** Logos y carátulas se guardan una semana, para no bajarlos cada vez que se abre la app. */
+    private fun bytes(url: String): ByteArray {
+        val dir = File(App.ctx.cacheDir, "imagenes").apply { mkdirs() }
+        val key = MessageDigest.getInstance("SHA-256").digest(url.toByteArray())
+        val file = File(dir, key.joinToString("") { "%02x".format(it) })
+        if (file.exists() && System.currentTimeMillis() - file.lastModified() < WEEK_MS) return file.readBytes()
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.connectTimeout = 8000
+        conn.readTimeout = 12000
+        conn.setRequestProperty("User-Agent", "AliosaTV/1.0")
+        if (url.startsWith(Prefs.server + "/")) conn.setRequestProperty("Authorization", Jellyfin.authHeader())
+        if (conn.responseCode !in 200..299) {
+            conn.errorStream?.close()
+            throw IOException("HTTP ${conn.responseCode}")
+        }
+        val fresh = conn.inputStream.use { it.readBytes() }
+        // Se escribe aparte y se renombra: un corte no deja una imagen a medias
+        val part = File.createTempFile("img", null, dir)
+        part.writeBytes(fresh)
+        part.renameTo(file)
+        return fresh
+    }
+
+    /** Borra lo más antiguo si lo guardado pasa de 60 MB. */
+    fun trimDisk() {
+        scope.launch(Dispatchers.IO) {
+            File(App.ctx.filesDir, "programacion.xml.gz").delete() // la guía entera que guardaba la 2.9
+            val files = File(App.ctx.cacheDir, "imagenes").listFiles()?.sortedByDescending { it.lastModified() }
+            var total = 0L
+            files?.forEach {
+                total += it.length()
+                if (total > 60L * 1024 * 1024) it.delete()
+            }
+        }
+    }
+
+    private const val WEEK_MS = 7L * 24 * 3600 * 1000
+}

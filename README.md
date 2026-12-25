@@ -1,0 +1,40 @@
+# RIO TV
+
+App para Android TV y Chromecast con Google TV que junta en un solo sitio la tele en directo, las películas y series de tu propio servidor [Jellyfin](https://jellyfin.org) y las cámaras de tu red. Está pensada para que una persona mayor la maneje como una televisión normal, solo con el mando.
+
+## Qué hace
+
+- **TV:** canales de España en directo. Se abre en el último que se vio, y arriba y abajo cambian de canal. Enseña qué echan ahora y después, y si una señal falla prueba las de reserva.
+- **CINE SERIES:** el catálogo de tu servidor Jellyfin, con carátulas, sinopsis y «Continuar viendo». Reproduce sin convertir siempre que la tele lo admita, incluidos 4K y HDR.
+- **CÁMARA:** las cámaras de tu red local por RTSP, sin pasar por internet.
+- **Letra normal o grande**, a elegir desde el inicio.
+
+## Qué necesitas
+
+- Un Chromecast con Google TV u otro aparato con Android TV 6 o posterior.
+- Para CINE SERIES, un servidor Jellyfin en tu red.
+- Para compilar, JDK 17 y el SDK de Android 34.
+
+## Empezar
+
+```
+cd android-tv
+./gradlew assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+La primera vez pide la dirección de tu servidor Jellyfin, el usuario y la contraseña. Cómo instalarla paso a paso, la firma y el detalle de cada pantalla están en [android-tv/README.md](android-tv/README.md).
+
+## Privacidad
+
+El repositorio no trae servidores, cuentas ni cámaras configurados. Lo que escribes en la app se guarda en el propio aparato.
+
+## De dónde salen los canales
+
+La app no aloja ni retransmite ningún canal. Al abrirse descarga las listas públicas de [IPTV-org](https://github.com/iptv-org/iptv) y [TDTChannels](https://www.tdtchannels.com), y la programación de guías también públicas. Esas listas las mantienen otras personas: los canales pueden cambiar o dejar de funcionar, y algunas señales pueden no ser las oficiales de la cadena. Comprueba que puedes usarlas donde vives.
+
+RIO TV no tiene relación con las cadenas, con Jellyfin ni con Google.
+
+## Componentes de terceros
+
+Usa AndroidX Media3 y las corrutinas de Kotlin (Apache 2.0), y JLayer (LGPL) para el sonido MP2.

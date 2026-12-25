@@ -1,0 +1,104 @@
+# RIO TV
+
+App para Android TV y Chromecast con Google TV: tele en directo
+(lista pública IPTV-org de España) y catálogo personal servido por Jellyfin
+desde un PC de la red local. Una sola cuenta por aparato, inicio con dos
+opciones grandes (TV y CINE SERIES), CÁMARA debajo, y manejo con el mando del Chromecast (cruceta, OK,
+atrás; viendo la TV, arriba/abajo cambia de canal).
+
+Antes se llamaba Aliosa TV: el identificador interno sigue siendo `tv.aliosa`
+para que las versiones nuevas se instalen encima de las anteriores.
+
+Solo código y documentación en este repositorio: nunca películas, música
+ni contraseñas. El contenido vive en el PC.
+
+## Instalar el APK en el Chromecast
+
+El APK debug compilado queda en `app/build/outputs/apk/debug/app-debug.apk`
+(no se sube a GitHub ni a ningún servicio público).
+
+Opción A, con Downloader (sin PC):
+1. Pasa el APK al móvil o a una carpeta accesible y súbelo a un sitio
+   privado tuyo, o sírvelo desde el PC en la red local.
+2. En el Chromecast instala «Downloader» desde Google Play.
+3. Activa *Ajustes → Sistema → Acerca de* y pulsa 7 veces en
+   «Compilación del SO» para activar opciones de desarrollador; en
+   *Ajustes → Aplicaciones → Seguridad* permite instalar desde Downloader.
+4. Abre Downloader, escribe la dirección del APK y confirma la instalación.
+
+Opción B, con adb desde el PC:
+1. Activa opciones de desarrollador (paso 3 de arriba) y dentro de ellas
+   la *Depuración inalámbrica* (o depuración USB si el Chromecast está
+   conectado por cable).
+2. Anota la IP del Chromecast (*Ajustes → Red*).
+3. Desde el PC: `adb connect <IP-del-Chromecast>:5555` y luego
+   `adb install -r app-debug.apk`.
+
+Al abrirla por primera vez pide la dirección del servidor Jellyfin
+(por ejemplo `http://192.168.1.50:8096`), usuario y contraseña. Quedan
+guardados en el Chromecast.
+
+## Si cambia la IP del PC
+
+La IP del PC es por DHCP y puede cambiar. Dos soluciones:
+- En la app: inicio → **Servidor y cuenta**, corrige la
+  dirección y vuelve a conectar.
+- Mejor a la larga: en el router, reserva una IP fija para el PC
+  (DHCP estático por MAC) y no cambiará nunca.
+
+Para saber la IP actual del PC: en Windows, `ipconfig` y busca
+«Dirección IPv4».
+
+## Compilar
+
+En un entorno normal con JDK 17 y Android SDK:
+
+```
+./gradlew assembleDebug
+```
+
+Donde Gradle no pueda funcionar está `./build-manual.sh`
+(aapt2 + kotlinc + d8 + apksigner, dependencias descargadas a
+`~/workspace/toolchain/deps`). El resultado es el mismo APK debug.
+
+### La firma
+
+Android solo instala una versión encima de otra si las dos llevan la misma
+firma. Aquí se usa `aliosa.keystore`, con su `keystore.properties`, en
+la carpeta `.aliosa` del usuario (o donde diga la variable `ALIOSA_SIGNING`).
+No está en el repositorio: crea la tuya con `CREAR_FIRMA=si ./build-manual.sh`,
+guárdala y no la subas. Si se pierde, hay que desinstalar la app una vez.
+
+## Qué hace
+
+- Inicio: TV y CINE SERIES, en grande, y CÁMARA debajo.
+- CINE SERIES (`CatalogActivity`): filas de carátulas (Continuar viendo,
+  Películas, Series) y arriba el título, la sinopsis y el fondo de lo enfocado.
+  Reproducción con Media3, directa o transcodificada en el PC según el formato.
+  El progreso se guarda en Jellyfin, así que se comparte con su app oficial.
+- Música: `LibraryActivity` sabe mostrarla, pero no está en el menú.
+- TV: lista IPTV-org de España (https://iptv-org.github.io/iptv/countries/es.m3u),
+  sin duplicados ni canales marcados como no 24/7. La primera lista son
+  «Los de siempre» (La 1, La 2, Antena 3, Canal Sur, Historia, DMAX…; el
+  orden está en `Live.favourites`) y el resto va por categorías. Arriba
+  pasa al canal siguiente y abajo al anterior, dentro de la lista desde la
+  que se entró. Los canales de otras comunidades van al final. Si un
+  canal no emite, lo dice y pasa solo al siguiente; si se corta el que se está
+  viendo, o no hay internet, insiste en el mismo (`LiveZapper`).
+  Nota: en la lista pública no están todos los canales nacionales
+  (p. ej. Antena 3 solo aparece como Internacional); algunos canales pueden fallar según la señal.
+
+- Al entrar en TV se abre el último canal visto. Cada canal prueba sus señales de
+  reserva antes de saltar, y se ve qué echan ahora y después (`Guide`).
+- CÁMARA (`CameraActivity`): cámaras de la red de casa por RTSP. Con varias, se
+  elige en tarjetas y Atrás vuelve a ellas. Viendo una, arriba y abajo
+  cambian de cámara; OK abre el menú para añadir otra o cambiar sus datos, que
+  solo se guardan en la tele. La contraseña no puede llevar «@».
+- Letra normal o grande, desde el inicio.
+
+## Pendiente
+
+- Aviso de canales caídos.
+- Búsqueda en el catálogo y orden por género/año.
+- Elegir subtítulos y pista de audio en el reproductor.
+- Encontrar solo el servidor Jellyfin de la red (para no depender de la IP).

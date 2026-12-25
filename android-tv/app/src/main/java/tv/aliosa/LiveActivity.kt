@@ -1,0 +1,151 @@
+package tv.aliosa
+
+import android.content.Intent
+import android.os.Bundle
+import android.os.SystemClock
+import android.view.View
+import android.widget.TextView
+import androidx.recyclerview.widget.RecyclerView
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** TV: entra directamente en el último canal que se vio; con Atrás sale la lista de canales. */
+class LiveActivity : Screen() {
+
+    private var loadJob: Job? = null
+    private var rows: List<Row> = emptyList()
+    private var sections: List<Section> = emptyList() // la de cada fila
+    private var focused: Channel? = null
+    private var opened = false
+    private var loadedAt = 0L
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_rows)
+        opened = savedInstanceState != null
+        findViewById<View>(R.id.hero).visibility = View.GONE
+        // Alto fijo: así la lista no salta cuando un canal no tiene programación
+        findViewById<View>(R.id.header).layoutParams.apply {
+            width = (860 * resources.displayMetrics.density).toInt()
+            height = textDp(134)
+        }
+        findViewById<TextView>(R.id.title).apply { text = "TV"; maxLines = 1 }
+        findViewById<TextView>(R.id.meta).maxLines = 1
+        findViewById<TextView>(R.id.overview).maxLines = 1
+        val list = findViewById<RecyclerView>(R.id.rows)
+        list.layoutManager = RowsLayoutManager(this)
+        list.isFocusable = false
+    }
+
+    /** Se carga al entrar; si falla, se insiste mientras la pantalla esté delante. */
+    override fun onResume() {
+        super.onResume()
+        // La app puede quedarse abierta días con la tele en reposo: la lista se renueva
+        if (rows.isNotEmpty() && SystemClock.elapsedRealtime() - loadedAt > RELOAD_MS) rows = emptyList()
+        if (rows.isNotEmpty()) {
+            // Se vuelve de ver la tele: el foco va al canal que se estaba viendo
+            val last = lastSpot()?.let { rows[it.row].cards[it.card].value }
+            if (last != null && last != focused) show()
+            else focused?.let { showProgramme(it) }
+            return
+        }
+        if (loadJob?.isActive == true) return
+        val status = findViewById<TextView>(R.id.status)
+        status.text = "Cargando canales…"
+        loadJob = CoroutineScope(Dispatchers.Main).launch {
+            while (rows.isEmpty()) {
+                try {
+                    fill(Live.load())
+                    loadedAt = SystemClock.elapsedRealtime()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Recién encendida, la tele puede tardar en tener conexión: se sigue probando
+                    status.text = "No se pudo cargar la lista de canales. Revisa la conexión a internet. " +
+                        "Sigo intentándolo… (${e.message})"
+                    delay(5000)
+                }
+            }
+            status.visibility = View.GONE
+            show()
+            if (!opened) lastSpot()?.let { play(it) }
+            opened = true
+            Guide.load()
+            focused?.let { showProgramme(it) }
+        }
+    }
+
+    override fun onStop() {
+        if (rows.isEmpty()) loadJob?.cancel() // sin nadie delante no se insiste
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        loadJob?.cancel()
+        super.onDestroy()
+    }
+
+    /** «Los de siempre» se ve entero, en varias líneas; las demás categorías, en una fila cada una. */
+    private fun fill(all: List<Section>) {
+        val pairs = all.flatMap { section ->
+            val cards = section.channels.map { Card(it.name, Live.label(it), it.logo, 0, it) }
+            val lines = if (section.title == Live.FAVOURITES) cards.chunked(PER_LINE) else listOf(cards)
+            lines.mapIndexed { i, line ->
+                Row(if (i == 0) section.title else null, line, R.layout.card_channel) to section
+            }
+        }
+        rows = pairs.map { it.first }
+        sections = pairs.map { it.second }
+    }
+
+    private fun show() {
+        val spot = lastSpot() ?: Spot(0, 0)
+        val list = findViewById<RecyclerView>(R.id.rows)
+        list.adapter = RowsAdapter(rows, spot, { _, card ->
+            focused = card.value as Channel
+            showProgramme(card.value)
+        }) { row, card -> play(Spot(rows.indexOfFirst { it === row }, row.cards.indexOf(card))) }
+        list.scrollToPosition(spot.row)
+    }
+
+    /** Dónde está el último canal visto, en la misma lista desde la que se vio si aún existe. */
+    private fun lastSpot(): Spot? {
+        val name = Prefs.lastChannel ?: return null
+        val found = rows.indices.mapNotNull { r ->
+            rows[r].cards.indexOfFirst { it.id == name }.takeIf { it >= 0 }?.let { Spot(r, it) }
+        }
+        return found.firstOrNull { sections[it.row].title == Prefs.lastSection } ?: found.firstOrNull()
+    }
+
+    private fun showProgramme(ch: Channel) {
+        val now = Guide.now(ch.guide)
+        val next = Guide.next(ch.guide)
+        findViewById<TextView>(R.id.title).text = Live.label(ch)
+        findViewById<TextView>(R.id.meta).text =
+            now?.let { "Ahora: ${it.title}  ·  hasta las ${Guide.hour(it.end)}" } ?: ""
+        findViewById<TextView>(R.id.overview).text =
+            next?.let { "A las ${Guide.hour(it.start)}: ${it.title}" } ?: ""
+    }
+
+    private fun play(spot: Spot) {
+        val section = sections[spot.row]
+        val ch = rows[spot.row].cards[spot.card].value as Channel
+        startActivity(Intent(this, PlayerActivity::class.java).apply {
+            putExtra("liveSection", section.title)
+            putExtra("liveNames", ArrayList(section.channels.map { Live.label(it) }))
+            putExtra("liveKeys", ArrayList(section.channels.map { it.name }))
+            putExtra("liveIds", ArrayList(section.channels.map { it.guide }))
+            putExtra("liveStreams", ArrayList(section.channels.map { Stream.listToJson(it.streams) }))
+            putExtra("liveIndex", section.channels.indexOf(ch).coerceAtLeast(0))
+        })
+    }
+
+    private companion object {
+        const val PER_LINE = 6
+        const val RELOAD_MS = 6 * 3_600_000L
+    }
+}

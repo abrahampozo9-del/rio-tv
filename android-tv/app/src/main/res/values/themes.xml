@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Aliosa" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/fondo</item>
+        <item name="android:colorAccent">@color/acento</item>
+        <item name="android:textColorPrimary">@color/texto</item>
+        <item name="android:textColorSecondary">@color/texto_suave</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <!-- El foco lo pintan nuestras tarjetas; sin esto Android añade otro encima -->
+        <item name="android:defaultFocusHighlightEnabled">false</item>
+    </style>
+</resources>

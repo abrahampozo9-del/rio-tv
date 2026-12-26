@@ -14,6 +14,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class DetailActivity : Screen() {
@@ -22,6 +23,8 @@ class DetailActivity : Screen() {
     private var shownEpisodes: List<Item>? = null
     private var openedId: String? = null
     private var loadJob: Job? = null
+    private var trailer: Trailer? = null
+    private var trailerJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,6 +47,7 @@ class DetailActivity : Screen() {
             showPosition()
             play.setOnClickListener { playItem(item) }
             play.requestFocus()
+            trailer = Trailer(findViewById(R.id.trailer))
         }
     }
 
@@ -71,14 +75,32 @@ class DetailActivity : Screen() {
         }
     }
 
-    override fun onDestroy() {
-        loadJob?.cancel()
-        super.onDestroy()
-    }
-
     override fun onStart() {
         super.onStart()
         Ready.enter()
+        // Solo la primera vez: al volver de la película ya se sabe de qué va
+        if (trailer != null && trailerJob == null) trailerJob = CoroutineScope(Dispatchers.Main).launch {
+            delay(1000) // quien entra y le da a Reproducir no espera por él
+            try {
+                trailer?.play(Trailer.choose(Jellyfin.trailers(item.id)))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Sin tráiler, la ficha queda como siempre
+            }
+        }
+    }
+
+    /** La película necesita el vídeo, el sonido y la memoria que usa el tráiler. */
+    override fun onPause() {
+        trailerJob?.cancel()
+        trailer?.stop()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        loadJob?.cancel()
+        super.onDestroy()
     }
 
     override fun onStop() {

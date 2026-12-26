@@ -213,6 +213,13 @@ object Jellyfin {
         parseItems(JSONArray().put(JSONObject(request("GET", "/Users/$uid/Items/$itemId")))).first()
     }
 
+    /** Los tráileres de una película (nombre y dirección), en el idioma en que Jellyfin guarda sus datos. */
+    suspend fun trailers(itemId: String): List<Pair<String, String>> = withContext(Dispatchers.IO) {
+        val uid = Prefs.userId ?: throw RuntimeException("Sin sesión")
+        val found = JSONObject(request("GET", "/Users/$uid/Items/$itemId")).optJSONArray("RemoteTrailers") ?: JSONArray()
+        (0 until found.length()).map { found.getJSONObject(it) }.map { it.optString("Name") to it.optString("Url") }
+    }
+
     suspend fun items(includeTypes: String): List<Item> = withContext(Dispatchers.IO) {
         awaitStopReport()
         val uid = Prefs.userId ?: throw RuntimeException("Sin sesión")

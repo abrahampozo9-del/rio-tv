@@ -89,6 +89,9 @@ guárdala y no la subas. Si se pierde, hay que desinstalar la app una vez.
   Películas, Series) y arriba el título, la sinopsis y el fondo de lo enfocado.
   Reproducción con Media3, directa o transcodificada en el PC según el formato.
   El progreso se guarda en Jellyfin, así que se comparte con su app oficial.
+- En la ficha de una película se ve su tráiler (`Trailer.kt`), con el reproductor
+  oficial de YouTube y sin clave de API: la dirección la guarda Jellyfin, en el
+  idioma de los metadatos de la biblioteca. Sin tráiler, la ficha queda igual.
 - Música: `LibraryActivity` sabe mostrarla, pero no está en el menú.
 - TV: lista IPTV-org de España (https://iptv-org.github.io/iptv/countries/es.m3u),
   sin duplicados ni canales marcados como no 24/7. La primera lista son

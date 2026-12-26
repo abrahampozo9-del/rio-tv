@@ -28,4 +28,7 @@
             android:id="@+id/episodes" android:layout_width="0dp" android:layout_height="match_parent"
             android:layout_marginStart="40dp" android:layout_weight="1" android:clipToPadding="false" />
     </LinearLayout>
+    <!-- Encima de todo y sin nada delante: YouTube no permite tapar su reproductor -->
+    <FrameLayout android:id="@+id/trailer" android:layout_width="432dp" android:layout_height="243dp"
+        android:layout_gravity="end|center_vertical" android:layout_marginEnd="24dp" android:visibility="gone" />
 </FrameLayout>

@@ -38,6 +38,19 @@ Al abrirla por primera vez pide la dirección del servidor Jellyfin
 (por ejemplo `http://192.168.1.50:8096`), usuario y contraseña. Quedan
 guardados en el Chromecast.
 
+## Actualizaciones
+
+RIO TV se actualiza sola (`Updater.kt`). Mira la última versión publicada en
+https://github.com/abrahampozo9-del/rio-tv/releases al abrirse y dos veces al
+día, la baja y la instala cuando nadie la está usando (Android 12 o posterior).
+Cada publicación lleva dos archivos: `rio-tv.apk` y `rio-tv.json`, que hace
+`./publicar.sh`.
+
+- Hay que permitirlo una vez: inicio → **Servidor y cuenta** → botón de abajo.
+  Ese mismo botón busca una versión nueva al momento.
+- Android solo acepta la actualización si lleva la misma firma. Si compilas la
+  app con la tuya, cambia `Updater.feed` por la dirección de tus versiones.
+
 ## Si cambia la IP del PC
 
 La IP del PC es por DHCP y puede cambiar. Dos soluciones:

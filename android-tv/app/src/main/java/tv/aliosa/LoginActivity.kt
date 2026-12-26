@@ -1,13 +1,17 @@
 package tv.aliosa
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class LoginActivity : Screen() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,6 +52,41 @@ class LoginActivity : Screen() {
                 }
             }
         }
+        findViewById<TextView>(R.id.update).setOnClickListener { update() }
         server.requestFocus()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        findViewById<TextView>(R.id.update).text = "Versión ${Updater.installedName}  ·  " +
+            if (Updater.allowed) "Buscar actualización" else "Permitir que se actualice sola"
+    }
+
+    private fun update() {
+        val button = findViewById<TextView>(R.id.update)
+        if (!Updater.allowed) {
+            val app = Uri.parse("package:$packageName")
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, app))
+            } catch (_: ActivityNotFoundException) {
+                button.text = "Actívalo en Ajustes → Privacidad → Seguridad y restricciones → Fuentes desconocidas"
+            }
+            return
+        }
+        button.text = "Buscando…"
+        CoroutineScope(Dispatchers.Main).launch {
+            button.text = try {
+                val release = withContext(Dispatchers.IO) { Updater.download() }
+                if (release == null) {
+                    "Versión ${Updater.installedName}  ·  Ya es la última"
+                } else {
+                    button.text = "Instalando la ${release.name}. RIO TV se cerrará; ábrela otra vez."
+                    withContext(Dispatchers.IO) { Updater.installReady(asked = true) }
+                    button.text
+                }
+            } catch (_: Exception) {
+                "No se pudo buscar. Prueba más tarde."
+            }
+        }
     }
 }

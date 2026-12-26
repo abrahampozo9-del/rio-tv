@@ -7,6 +7,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         ctx = applicationContext
+        Updater.start(this)
     }
     companion object {
         lateinit var ctx: Context

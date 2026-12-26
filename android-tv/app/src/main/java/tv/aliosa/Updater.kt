@@ -33,7 +33,7 @@ import org.json.JSONObject
  * usando. Android solo admite la que lleve la misma firma, y conserva la cuenta, las cámaras y lo visto.
  */
 object Updater {
-    var feed = "https://github.com/abrahampozo9-del/rio-tv/releases/latest/download"
+    var feed = "https://raw.githubusercontent.com/abrahampozo9-del/rio-tv/descargas"
     private const val TAG = "RioTV"
     private const val CHECK_EVERY_MS = 6 * 3600_000L
     private const val RETRY_FAILED_MS = 24 * 3600_000L
@@ -105,8 +105,10 @@ object Updater {
         val r = JSONObject(open("$feed/rio-tv.json") { it.readBytes().decodeToString() }).let {
             Release(it.getLong("versionCode"), it.getString("versionName"), it.getString("sha256").lowercase())
         }
-        sp.edit().putLong("checked", System.currentTimeMillis()).apply()
-        if (r.code <= installed) return null
+        if (r.code <= installed) {
+            checked()
+            return null
+        }
         val apk = File(App.ctx.filesDir, "rio-tv-${r.code}.apk")
         if (apk.exists() && sha256(apk) == r.sha256) return r
         val part = File(apk.path + ".part")
@@ -130,8 +132,12 @@ object Updater {
         } finally {
             part.delete()
         }
+        checked()
         return r
     }
+
+    /** Solo si ha ido bien: si la descarga falla, se vuelve a intentar al abrir la app. */
+    private fun checked() = sp.edit().putLong("checked", System.currentTimeMillis()).apply()
 
     /** Instala lo que haya bajado. Sin que nadie lo pida (`asked`), solo si la app no se está usando. */
     @Synchronized

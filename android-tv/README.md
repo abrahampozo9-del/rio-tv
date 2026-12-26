@@ -41,7 +41,7 @@ guardados en el Chromecast.
 ## Actualizaciones
 
 RIO TV se actualiza sola (`Updater.kt`). Mira la última versión publicada en
-https://github.com/abrahampozo9-del/rio-tv/releases al abrirse y dos veces al
+la rama `descargas` de https://github.com/abrahampozo9-del/rio-tv al abrirse y dos veces al
 día, la baja y la instala cuando nadie la está usando (Android 12 o posterior).
 Cada publicación lleva dos archivos: `rio-tv.apk` y `rio-tv.json`, que hace
 `./publicar.sh`.

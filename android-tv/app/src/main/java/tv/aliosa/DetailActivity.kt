@@ -58,6 +58,7 @@ class DetailActivity : Screen() {
                 } else {
                     item = Jellyfin.item(item.id)
                     showPosition()
+                    Ready.soon(item)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -75,6 +76,16 @@ class DetailActivity : Screen() {
         super.onDestroy()
     }
 
+    override fun onStart() {
+        super.onStart()
+        Ready.enter()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        Ready.leave()
+    }
+
     private fun showPosition() {
         val min = item.positionTicks / 10_000_000 / 60
         findViewById<Button>(R.id.play).text =
@@ -84,11 +95,10 @@ class DetailActivity : Screen() {
     private fun showEpisodes(eps: List<Item>) {
         if (eps == shownEpisodes) return
         shownEpisodes = eps
-        // Lo último que se abrió; si no, por donde se iba: el empezado o el primero sin ver
-        val focus = listOf<(Item) -> Boolean>({ it.id == openedId }, { it.positionTicks > 0 }, { !it.played })
-            .map { eps.indexOfFirst(it) }.firstOrNull { it >= 0 } ?: 0
+        // Lo último que se abrió; si no, por donde se iba
+        val focus = maxOf(0, eps.indexOf(eps.firstOrNull { it.id == openedId } ?: Ready.upNext(eps)))
         val list = findViewById<RecyclerView>(R.id.episodes)
-        list.adapter = EpisodeAdapter(eps, focus) { ep ->
+        list.adapter = EpisodeAdapter(eps, focus, Ready::soon) { ep ->
             openedId = ep.id
             playItem(ep)
         }
@@ -104,6 +114,7 @@ class DetailActivity : Screen() {
 class EpisodeAdapter(
     private val items: List<Item>,
     private var focusPosition: Int,
+    private val onFocus: (Item) -> Unit,
     private val onClick: (Item) -> Unit
 ) : RecyclerView.Adapter<EpisodeAdapter.Holder>() {
 
@@ -132,6 +143,7 @@ class EpisodeAdapter(
         holder.sub.visibility = if (holder.sub.text.isEmpty()) View.GONE else View.VISIBLE
         holder.logo.visibility = View.GONE
         holder.itemView.setOnClickListener { onClick(ep) }
+        holder.itemView.setOnFocusChangeListener { _, focused -> if (focused) onFocus(ep) }
         if (position == focusPosition) {
             focusPosition = -1
             holder.itemView.post { holder.itemView.requestFocus() }

@@ -83,8 +83,14 @@ class CatalogActivity : Screen() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        Ready.enter()
+    }
+
     override fun onStop() {
         loadJob?.cancel()
+        Ready.leave()
         super.onStop()
     }
 
@@ -119,6 +125,7 @@ class CatalogActivity : Screen() {
         handler.postDelayed({
             Images.load(Jellyfin.backdropUrl(item.seriesId ?: item.id), findViewById<ImageView>(R.id.backdrop), 960, keepOld = true)
         }, 250)
+        Ready.soon(item)
     }
 
     private fun open(row: Row, card: Card) {

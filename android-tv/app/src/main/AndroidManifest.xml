@@ -23,6 +23,7 @@
         android:banner="@drawable/banner"
         android:icon="@drawable/ic_launcher"
         android:label="RIO TV"
+        android:largeHeap="true"
         android:theme="@style/Theme.Aliosa"
         android:usesCleartextTraffic="true">
 

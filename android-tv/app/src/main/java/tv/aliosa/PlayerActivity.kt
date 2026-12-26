@@ -31,7 +31,7 @@ class PlayerActivity : Screen() {
 
     private var player: ExoPlayer? = null
     private var item: Item? = null
-    private var sessionId: String = ""
+    private var movie: MoviePlayer? = null
     private var liveNames: List<String> = emptyList()
     private var liveKeys: List<String> = emptyList()
     private var liveIds: List<String> = emptyList()
@@ -47,6 +47,7 @@ class PlayerActivity : Screen() {
     private val retryLive = Runnable { playLive() }
     private val liveTimeout = Runnable { liveFailed() }
     private val retryMovie = Runnable { player?.prepare() }
+    private val slowMovie = Runnable { showName("El wifi va lento. Sigue sola en un momento…", keep = true) }
     private var guideJob: Job? = null
     private var movieRetries = 0
     private var convert = Convert.NOTHING // lo que se le ha pedido al PC que convierta
@@ -57,11 +58,23 @@ class PlayerActivity : Screen() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_player)
         val view = findViewById<PlayerView>(R.id.player)
-        dataSource.setUserAgent(USER_AGENT).setAllowCrossProtocolRedirects(true)
-        player = ExoPlayer.Builder(this, HdrRenderersFactory(this))
-            .setMediaSourceFactory(LiveSources(dataSource))
-            .setLoadControl(loadControl(live = intent.hasExtra("liveNames")))
-            .build()
+        var ready = false
+        if (intent.hasExtra("liveNames")) {
+            dataSource.setUserAgent(USER_AGENT).setAllowCrossProtocolRedirects(true)
+            player = ExoPlayer.Builder(this, HdrRenderersFactory(this))
+                .setMediaSourceFactory(LiveSources(dataSource))
+                .setLoadControl(liveBuffer())
+                .build()
+        } else {
+            val wanted = LibraryActivity.itemFromBundle(intent.getBundleExtra("item")!!).let {
+                it.copy(positionTicks = savedInstanceState?.getLong("position") ?: it.positionTicks)
+            }
+            item = wanted
+            val loaded = Ready.take(wanted)
+            ready = loaded != null
+            movie = loaded ?: MoviePlayer(hidden = false)
+            player = movie!!.player
+        }
         player?.addListener(listener)
         view.player = player
         view.requestFocus()
@@ -84,13 +97,7 @@ class PlayerActivity : Screen() {
                 zapper = LiveZapper(liveStreams.map { it.size }, index)
             }
         } else {
-            val b = intent.getBundleExtra("item")!!
-            item = LibraryActivity.itemFromBundle(b).let {
-                it.copy(positionTicks = savedInstanceState?.getLong("position") ?: it.positionTicks)
-            }
-            // Si el PC tiene que convertir la película, el principio puede tardar
-            dataSource.setConnectTimeoutMs(15_000).setReadTimeoutMs(90_000)
-            openMovie(item!!)
+            if (ready) showReady() else openMovie(item!!)
         }
     }
 
@@ -100,30 +107,35 @@ class PlayerActivity : Screen() {
         if (item != null && started) player?.let { state.putLong("position", it.currentPosition * 10_000) }
     }
 
-    /** El vídeo guardado por adelantado ocupa memoria de la app, y el Chromecast va justo: como mucho un tercio. */
-    private fun loadControl(live: Boolean) = DefaultLoadControl.Builder()
+    /** En la tele en directo no hay nada que adelantar: se empieza con un segundo, para cambiar de canal deprisa. */
+    private fun liveBuffer() = DefaultLoadControl.Builder()
         .setBufferDurationsMs(
-            DefaultLoadControl.DEFAULT_MIN_BUFFER_MS, DefaultLoadControl.DEFAULT_MAX_BUFFER_MS,
-            // En la tele se empieza con un segundo, para que cambiar de canal sea más rápido
-            if (live) 1000 else DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS,
+            DefaultLoadControl.DEFAULT_MIN_BUFFER_MS, DefaultLoadControl.DEFAULT_MAX_BUFFER_MS, 1000,
             DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS
         )
         .setTargetBufferBytes((Runtime.getRuntime().maxMemory() / 3).coerceAtMost(128L * 1024 * 1024).toInt())
         .build()
 
-    private fun openMovie(movie: Item) {
+    /** Ya venía cargada desde la carátula o la ficha: solo falta enseñarla. */
+    private fun showReady() {
+        findViewById<PlayerView>(R.id.player).useController = false
+        movie!!.show()
+        resumePlaying = true // empieza en onResume
+        // Lo que pasó antes de llegar aquí no se vuelve a avisar solo
+        player?.let {
+            listener.onTracksChanged(it.currentTracks)
+            if (it.playbackState == Player.STATE_READY) listener.onPlaybackStateChanged(Player.STATE_READY)
+        }
+    }
+
+    private fun openMovie(what: Item) {
         findViewById<PlayerView>(R.id.player).useController = false // hasta que empiece, para no tapar el aviso
         showName("Preparando…", keep = true)
         CoroutineScope(Dispatchers.Main).launch {
             try {
-                val (url, session) = Jellyfin.playbackUrl(movie, convert)
+                val (url, session) = Jellyfin.playbackUrl(what, convert)
                 val p = player ?: return@launch
-                sessionId = session
-                if (url.startsWith(Prefs.server)) {
-                    dataSource.setDefaultRequestProperties(mapOf("Authorization" to Jellyfin.authHeader()))
-                }
-                p.setMediaItem(MediaItem.fromUri(url), movie.positionTicks / 10_000)
-                p.prepare()
+                movie?.open(what, url, session)
                 // Si mientras tanto se ha salido con el botón de inicio, no debe sonar por detrás
                 if (inFront) p.play() else resumePlaying = true
             } catch (e: Exception) {
@@ -135,6 +147,7 @@ class PlayerActivity : Screen() {
     /** Un corte del wifi se recupera solo, y lo que la tele no entiende se le pide convertido al PC. */
     private fun movieFailed(error: PlaybackException) {
         val p = player ?: return
+        handler.removeCallbacks(slowMovie)
         findViewById<PlayerView>(R.id.player).useController = false // taparía el mensaje
         val more = when (error.errorCode) {
             in 3000..4999 -> Convert.ALL
@@ -181,11 +194,13 @@ class PlayerActivity : Screen() {
             when (state) {
                 Player.STATE_READY -> {
                     if (zapper == null) {
+                        handler.removeCallbacks(slowMovie)
                         showName("")
                         findViewById<PlayerView>(R.id.player).useController = true
                         if (!started) reportStart()
                     }
                     started = true
+                    movie?.started = true
                     zapper?.let {
                         handler.removeCallbacks(liveTimeout)
                         it.working(SystemClock.elapsedRealtime())
@@ -194,7 +209,10 @@ class PlayerActivity : Screen() {
                     }
                 }
                 // Un canal que se queda cargando tampoco emite
-                Player.STATE_BUFFERING -> if (zapper != null) armLiveTimeout()
+                Player.STATE_BUFFERING -> if (zapper != null) armLiveTimeout() else if (started) {
+                    handler.removeCallbacks(slowMovie)
+                    handler.postDelayed(slowMovie, 3000)
+                }
                 // Una emisión en directo no debería terminar
                 // Y al acabar una película o un episodio, se vuelve a su ficha
                 Player.STATE_ENDED -> if (zapper != null) liveFailed() else finish()
@@ -305,7 +323,7 @@ class PlayerActivity : Screen() {
         val it = item ?: return
         stopReported = false
         CoroutineScope(Dispatchers.Main).launch {
-            Jellyfin.report(Jellyfin.Event.START, it.id, sessionId, p.currentPosition * 10_000, !p.playWhenReady)
+            Jellyfin.report(Jellyfin.Event.START, it.id, movie!!.sessionId, p.currentPosition * 10_000, !p.playWhenReady)
         }
         if (progressRunnable == null) startProgressReports()
     }
@@ -330,7 +348,7 @@ class PlayerActivity : Screen() {
         savePosition(it, ticks)
         val paused = !p.playWhenReady
         CoroutineScope(Dispatchers.Main).launch {
-            Jellyfin.report(Jellyfin.Event.PROGRESS, it.id, sessionId, ticks, paused)
+            Jellyfin.report(Jellyfin.Event.PROGRESS, it.id, movie!!.sessionId, ticks, paused)
         }
     }
 
@@ -384,6 +402,7 @@ class PlayerActivity : Screen() {
         handler.removeCallbacks(nextLive)
         handler.removeCallbacks(retryLive)
         handler.removeCallbacks(retryMovie)
+        handler.removeCallbacks(slowMovie)
         // Si se sale con el botón de inicio o se apaga la tele, el sistema puede cerrar la app sin avisar
         reportStopped()
         // Deja libre el vídeo de la tele para otras apps
@@ -402,7 +421,7 @@ class PlayerActivity : Screen() {
         stopReported = true
         val ticks = p.currentPosition * 10_000
         savePosition(it, ticks)
-        Jellyfin.reportStopped(it.id, sessionId, ticks)
+        Jellyfin.reportStopped(it.id, movie!!.sessionId, ticks)
     }
 
     /** Copia en la tele de por dónde se iba, por si el servidor lo pierde. Al principio y al final no cuenta. */

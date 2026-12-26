@@ -13,6 +13,7 @@ import androidx.media3.exoplayer.FormatHolder
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
 import androidx.media3.exoplayer.video.VideoRendererEventListener
@@ -23,6 +24,9 @@ import androidx.media3.exoplayer.video.VideoRendererEventListener
  */
 class HdrRenderersFactory(context: Context) : DefaultRenderersFactory(context) {
 
+    /** Lo que se carga antes de verse no debe ocupar el vídeo de la tele. */
+    @Volatile var hidden = false
+
     override fun buildVideoRenderers(
         context: Context, extensionRendererMode: Int, mediaCodecSelector: MediaCodecSelector,
         enableDecoderFallback: Boolean, eventHandler: Handler, eventListener: VideoRendererEventListener,
@@ -32,6 +36,8 @@ class HdrRenderersFactory(context: Context) : DefaultRenderersFactory(context) {
             context, codecAdapterFactory, mediaCodecSelector, allowedVideoJoiningTimeMs, enableDecoderFallback,
             eventHandler, eventListener, MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY
         ) {
+            override fun shouldInitCodec(codecInfo: MediaCodecInfo) = !hidden && super.shouldInitCodec(codecInfo)
+
             override fun onInputFormatChanged(formatHolder: FormatHolder): DecoderReuseEvaluation? {
                 formatHolder.format = formatHolder.format?.let { withColor(it) }
                 return super.onInputFormatChanged(formatHolder)

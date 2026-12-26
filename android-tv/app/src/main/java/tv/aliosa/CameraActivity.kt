@@ -63,6 +63,16 @@ data class Camera(
     }
 }
 
+private fun Throwable.causes() = generateSequence(this) { it.cause }.take(8)
+
+/** La cámara no acepta el usuario o la contraseña. */
+internal fun PlaybackException.isRefused() =
+    causes().any { c -> c.message?.let { "401" in it || "403" in it } == true }
+
+internal fun PlaybackException.isUnreachable() = causes().any {
+    it is ConnectException || it is NoRouteToHostException || it is UnknownHostException || it is SocketTimeoutException
+}
+
 /**
  * CÁMARA: la imagen en directo de las cámaras de casa, sin pasar por internet.
  * Si hay varias, se empieza eligiendo una y Atrás vuelve ahí.
@@ -71,6 +81,8 @@ data class Camera(
 class CameraActivity : Screen() {
 
     private var player: ExoPlayer? = null
+    private var previews: List<CameraPreview> = emptyList()
+    private var visible = false
     private var cameras: List<Camera> = emptyList()
     private var index = 0
     private var editing = 0 // cámara del formulario; la siguiente a la última es una nueva
@@ -106,10 +118,15 @@ class CameraActivity : Screen() {
 
     override fun onStart() {
         super.onStart()
-        if (form.visibility != View.VISIBLE && picker.visibility != View.VISIBLE) start()
+        visible = true
+        when {
+            picker.visibility == View.VISIBLE -> preview()
+            form.visibility != View.VISIBLE -> start()
+        }
     }
 
     override fun onStop() {
+        visible = false
         stop()
         super.onStop()
     }
@@ -153,11 +170,19 @@ class CameraActivity : Screen() {
             val card = layoutInflater.inflate(R.layout.card_camera, cards, false)
             card.findViewById<TextView>(R.id.cameraName).text = camera.name
             card.setOnClickListener { watch(i) }
+            card.clipToOutline = true
             cards.addView(card)
         }
         picker.visibility = View.VISIBLE
         cards.getChildAt(index).requestFocus()
+        if (visible) preview() // al abrir, lo hace onStart
         cards.post { cards.getChildAt(index)?.requestFocus() } // al abrir, Android pone el foco en la primera
+    }
+
+    /** Cada tarjeta enseña lo que ve su cámara. */
+    private fun preview() {
+        val cards = findViewById<LinearLayout>(R.id.cards)
+        previews = cameras.mapIndexed { i, camera -> CameraPreview(cards.getChildAt(i), camera) }
     }
 
     private fun showMenu() {
@@ -178,6 +203,7 @@ class CameraActivity : Screen() {
     }
 
     private fun watch(i: Int) {
+        stop() // las cámaras admiten pocas conexiones a la vez
         index = i
         picker.visibility = View.GONE
         start()
@@ -275,6 +301,8 @@ class CameraActivity : Screen() {
     }
 
     private fun stop() {
+        previews.forEach { it.release() }
+        previews = emptyList()
         handler.removeCallbacks(retry)
         handler.removeCallbacks(stalled)
         findViewById<PlayerView>(R.id.player).player = null
@@ -316,19 +344,13 @@ class CameraActivity : Screen() {
 
     private fun failed(error: PlaybackException) {
         handler.removeCallbacks(stalled)
-        val causes = generateSequence<Throwable>(error) { it.cause }.take(8).toList()
-        val refused = causes.any { c -> c.message?.let { "401" in it || "403" in it } == true }
-        val unreachable = causes.any {
-            it is ConnectException || it is NoRouteToHostException || it is UnknownHostException ||
-                it is SocketTimeoutException
-        }
         when {
             // No se insiste: varias cámaras se bloquean tras unos cuantos intentos
-            refused -> showForm(
+            error.isRefused() -> showForm(
                 index, if (cameras[index].user.isEmpty()) "Escribe el usuario y la contraseña de la cámara."
                 else "La cámara no acepta ese usuario o contraseña. Fíjate en las mayúsculas."
             )
-            unreachable || seen -> {
+            error.isUnreachable() || seen -> {
                 unavailable()
                 handler.postDelayed(retry, RETRY_MS)
             }

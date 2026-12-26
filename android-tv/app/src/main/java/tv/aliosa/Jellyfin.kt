@@ -299,6 +299,9 @@ object Jellyfin {
         "${Prefs.server}/$kind/${item.id}/stream?static=true" to sessionId
     }
 
+    /** El archivo tal cual, sin que el PC tenga que convertir nada. */
+    fun isDirect(url: String) = url.contains("static=true", ignoreCase = true)
+
     /** Avisa de que se ha parado; sigue aunque se cierre la pantalla del reproductor. */
     fun reportStopped(itemId: String, sessionId: String, positionTicks: Long) {
         stopReport = CoroutineScope(Dispatchers.IO).launch {

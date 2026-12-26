@@ -11,4 +11,10 @@
         android:paddingStart="56dp" android:paddingEnd="56dp" android:paddingTop="56dp" android:paddingBottom="40dp"
         android:textSize="30sp" android:textStyle="bold" android:textColor="#FFFFFF"
         android:visibility="gone" />
+    <!-- Sale con los controles, justo encima de la pausa -->
+    <Button android:id="@+id/subtitles" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="top|center_horizontal" android:layout_marginTop="56dp"
+        android:background="@drawable/button_bg" android:paddingStart="32dp" android:paddingEnd="32dp"
+        android:paddingTop="14dp" android:paddingBottom="14dp" android:textAllCaps="false" android:textSize="24sp"
+        android:textColor="@color/button_text" android:visibility="gone" />
 </FrameLayout>

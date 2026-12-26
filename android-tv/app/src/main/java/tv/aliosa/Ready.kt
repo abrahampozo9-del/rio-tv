@@ -28,6 +28,7 @@ class MoviePlayer(hidden: Boolean) {
         .setMediaSourceFactory(LiveSources(dataSource).also { it.setLoadErrorHandlingPolicy(Patient { started }) })
         .setLoadControl(cushion)
         .build()
+        .also { Subtitles.turnOff(it) }
 
     fun open(movie: Item, url: String, session: String) {
         sessionId = session

@@ -12,6 +12,7 @@ import android.text.style.RelativeSizeSpan
 import android.util.Log
 import android.view.KeyEvent
 import android.view.View
+import android.widget.Button
 import android.widget.TextView
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -77,6 +78,10 @@ class PlayerActivity : Screen() {
         }
         player?.addListener(listener)
         view.player = player
+        if (movie != null) {
+            view.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { showSubtitleButton() })
+            findViewById<Button>(R.id.subtitles).setOnClickListener { changeSubtitles() }
+        }
         view.requestFocus()
 
         val names = intent.getStringArrayListExtra("liveNames")
@@ -179,6 +184,7 @@ class PlayerActivity : Screen() {
 
         /** Lo que la tele no entiende no siempre da error: puede quedarse sin imagen o sin sonido. */
         override fun onTracksChanged(tracks: Tracks) {
+            if (movie != null) showSubtitleButton()
             fun missing(type: Int) = tracks.containsType(type) && !tracks.isTypeSupported(type, true)
             val what = when {
                 zapper != null -> return
@@ -309,6 +315,25 @@ class PlayerActivity : Screen() {
         }
     }
 
+    /** El botón de subtítulos sale y se va con los controles, y solo si la película los trae. */
+    private fun showSubtitleButton() {
+        val view = findViewById<PlayerView>(R.id.player)
+        val button = findViewById<Button>(R.id.subtitles)
+        val options = Subtitles.options(player?.currentTracks ?: Tracks.EMPTY)
+        button.text = "Subtítulos: ${options.firstOrNull { it.isOn }?.name ?: "no"}"
+        val visible = view.isControllerFullyVisible && options.isNotEmpty()
+        if (!visible && button.isFocused) view.requestFocus()
+        button.visibility = if (visible) View.VISIBLE else View.GONE
+    }
+
+    /** Cada pulsación pasa a los siguientes; tras los últimos, se quitan. */
+    private fun changeSubtitles() {
+        val p = player ?: return
+        val options = Subtitles.options(p.currentTracks)
+        val next = options.getOrNull(options.indexOfFirst { it.isOn } + 1)
+        if (next == null) Subtitles.turnOff(p) else Subtitles.turnOn(p, next)
+    }
+
     private fun showName(text: CharSequence, keep: Boolean = false) {
         val tv = findViewById<TextView>(R.id.channelName)
         tv.text = text
@@ -361,6 +386,11 @@ class PlayerActivity : Screen() {
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP -> 1
             KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> -1
             else -> 0
+        }
+        if (findViewById<View>(R.id.subtitles).isFocused) {
+            val view = findViewById<PlayerView>(R.id.player)
+            view.showController() // que no se escondan mientras se está eligiendo
+            if (view.dispatchMediaKeyEvent(event)) return true
         }
         if (zapper == null || step == 0) return super.dispatchKeyEvent(event)
         // Una pulsación, un canal: la tecla mantenida se repite sola y pasaría varios de golpe

@@ -122,7 +122,8 @@ guárdala y no la subas. Si se pierde, hay que desinstalar la app una vez.
   si lo pide y su límite a España; no se salta nada de eso. La sesión se inicia en la
   propia página y se queda en las cookies del aparato. Las flechas y OK recorren la
   página; con el vídeo a pantalla completa, arriba y abajo cambian de canal. Atrás
-  retrocede y, dos veces seguidas, vuelve a los canales. Las condiciones de cada
+  retrocede y, dos veces seguidas, vuelve a los canales. Si la página tampoco carga,
+  lo dice y vuelve sola a los canales. Las condiciones de cada
   cadena pueden limitar que su web se enseñe dentro de otra app: compruébalas.
 
 - Al entrar en TV se abre el último canal visto. Cada canal prueba sus señales de

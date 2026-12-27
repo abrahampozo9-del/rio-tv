@@ -57,6 +57,7 @@ class PlayerActivity : Screen() {
     private val hideName = Runnable { findViewById<View>(R.id.banner).visibility = View.GONE }
     private val nextLive = Runnable { zapper?.let { it.skip(); playLive() } }
     private val retryLive = Runnable { playLive() }
+    private val backToChannels = Runnable { finish() }
     private val liveTimeout = Runnable { liveFailed() }
     private val retryMovie = Runnable { player?.prepare() }
     private val slowMovie = Runnable {
@@ -320,6 +321,7 @@ class PlayerActivity : Screen() {
         val z = zapper ?: return
         handler.removeCallbacks(nextLive)
         handler.removeCallbacks(retryLive)
+        handler.removeCallbacks(backToChannels)
         val stream = liveStreams[z.index][z.stream]
         closePage()
         if (stream.web) {
@@ -408,7 +410,15 @@ class PlayerActivity : Screen() {
         }
         watch.failures++
         val name = liveNames.getOrElse(z.index) { "Este canal" }
-        when (z.failed(SystemClock.elapsedRealtime())) {
+        val wasPage = liveStreams[z.index][z.stream].web
+        val next = z.failed(SystemClock.elapsedRealtime())
+        if (wasPage && (next == LiveZapper.Next.SKIP || next == LiveZapper.Next.WAIT)) {
+            // Ya no queda nada que probar: pasar al siguiente abriría otra página, así que se vuelve a los canales
+            showMessage("$name no se puede ver ahora. Volviendo a los canales…", keep = true)
+            handler.postDelayed(backToChannels, 4000)
+            return
+        }
+        when (next) {
             LiveZapper.Next.RETRY -> {
                 showMessage("Recuperando la señal de $name…", keep = true)
                 handler.postDelayed(retryLive, 2000)
@@ -660,6 +670,7 @@ class PlayerActivity : Screen() {
         handler.removeCallbacks(liveTimeout)
         handler.removeCallbacks(nextLive)
         handler.removeCallbacks(retryLive)
+        handler.removeCallbacks(backToChannels)
         handler.removeCallbacks(retryMovie)
         handler.removeCallbacks(slowMovie)
         // Si se sale con el botón de inicio o se apaga la tele, el sistema puede cerrar la app sin avisar

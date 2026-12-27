@@ -48,6 +48,8 @@ class PlayerActivity : Screen() {
     private var liveStreams: List<List<Stream>> = emptyList()
     private val dataSource = DefaultHttpDataSource.Factory()
     private var zapper: LiveZapper? = null
+    private var page: OfficialPage? = null // la web de la cadena, cuando no queda otra señal
+    private var backAt = -BACK_TWICE_MS
     private var started = false
     private var stopReported = false
     private val handler = Handler(Looper.getMainLooper())
@@ -273,8 +275,7 @@ class PlayerActivity : Screen() {
                     zapper?.let {
                         handler.removeCallbacks(liveTimeout)
                         it.working(SystemClock.elapsedRealtime())
-                        Prefs.lastChannel = liveKeys.getOrNull(it.index)
-                        Prefs.lastSection = intent.getStringExtra("liveSection")
+                        rememberChannel(it)
                     }
                 }
                 // Un canal que se queda cargando tampoco emite
@@ -320,6 +321,11 @@ class PlayerActivity : Screen() {
         handler.removeCallbacks(nextLive)
         handler.removeCallbacks(retryLive)
         val stream = liveStreams[z.index][z.stream]
+        closePage()
+        if (stream.web) {
+            openPage(stream.url)
+            return
+        }
         dataSource.setUserAgent(stream.userAgent ?: USER_AGENT)
         dataSource.setDefaultRequestProperties(stream.referrer?.let { mapOf("Referer" to it) } ?: emptyMap())
         watch.open(now)
@@ -330,6 +336,49 @@ class PlayerActivity : Screen() {
         val name = liveNames.getOrElse(z.index) { "" }
         Log.i("RioTV", "Canal ${z.index + 1} de ${liveStreams.size}: $name (señal ${z.stream + 1})")
         showChannel(name, liveIds.getOrNull(z.index), liveLogos.getOrNull(z.index))
+    }
+
+    /** Las señales no van: la página oficial de la cadena, sin salir de la app. */
+    private fun openPage(url: String) {
+        val z = zapper ?: return
+        val name = liveNames.getOrElse(z.index) { "" }
+        handler.removeCallbacks(liveTimeout) // la página lleva su propia espera
+        watch.pause(now)
+        player?.stop()
+        player?.clearMediaItems()
+        findViewById<View>(R.id.player).visibility = View.GONE
+        Log.i("RioTV", "Canal ${z.index + 1} de ${liveStreams.size}: $name (página oficial)")
+        showMessage("$name: abriendo su página oficial…", keep = true)
+        page = OfficialPage(findViewById(R.id.page), url, onReady = {
+            z.working(SystemClock.elapsedRealtime(), remember = false)
+            rememberChannel(z)
+            showMessage("$name, en su página oficial. Muévete con las flechas y OK. Atrás vuelve a los canales.")
+        }, onFailed = { liveFailed() }).also { it.open() }
+    }
+
+    private fun closePage() {
+        val old = page ?: return
+        page = null
+        old.close()
+        findViewById<View>(R.id.player).run {
+            visibility = View.VISIBLE
+            requestFocus()
+        }
+    }
+
+    private fun rememberChannel(z: LiveZapper) {
+        Prefs.lastChannel = liveKeys.getOrNull(z.index)
+        Prefs.lastSection = intent.getStringExtra("liveSection")
+    }
+
+    /** En la página oficial, Atrás retrocede en ella; dos veces seguidas, sale a los canales. */
+    @Deprecated("Deprecated in Java")
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        val again = now - backAt < BACK_TWICE_MS
+        backAt = now
+        if (page != null && !again && page!!.back()) return
+        super.onBackPressed()
     }
 
     private fun armLiveTimeout() {
@@ -349,6 +398,7 @@ class PlayerActivity : Screen() {
         handler.removeCallbacks(liveTimeout)
         handler.removeCallbacks(nextLive)
         handler.removeCallbacks(retryLive)
+        closePage()
         player?.stop()
         if (!hasInternet()) {
             // La culpa no es del canal: se espera en él a que vuelva la conexión
@@ -554,7 +604,9 @@ class PlayerActivity : Screen() {
             else -> 0
         }
         if (zapper == null) return seekKey(event) || super.dispatchKeyEvent(event)
-        if (step == 0) return super.dispatchKeyEvent(event)
+        // En la página oficial las flechas recorren la página; con su vídeo a pantalla completa, cambian de canal
+        val arrow = event.keyCode == KeyEvent.KEYCODE_DPAD_UP || event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN
+        if (step == 0 || arrow && page?.isFullScreen == false) return super.dispatchKeyEvent(event)
         // Una pulsación, un canal: la tecla mantenida se repite sola y pasaría varios de golpe
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) zap(step)
         return true
@@ -587,6 +639,7 @@ class PlayerActivity : Screen() {
         super.onResume()
         inFront = true
         // Vuelve de algo que tapó la pantalla un momento, como el asistente de Google: sigue solo
+        page?.resume()
         if (resumePlaying) player?.play()
         resumePlaying = false
     }
@@ -596,12 +649,14 @@ class PlayerActivity : Screen() {
         inFront = false
         resumePlaying = player?.playWhenReady == true
         player?.pause()
+        page?.pause()
         // Al salir se avisa ya, para que la pantalla anterior encuentre el minuto actualizado
         if (isFinishing) reportStopped()
     }
 
     override fun onStop() {
         guideJob?.cancel()
+        closePage() // al volver se abre de nuevo, con la sesión que hubiera
         handler.removeCallbacks(liveTimeout)
         handler.removeCallbacks(nextLive)
         handler.removeCallbacks(retryLive)
@@ -649,6 +704,7 @@ class PlayerActivity : Screen() {
     private companion object {
         const val USER_AGENT = "AliosaTV/1.0"
         const val LIVE_TIMEOUT_MS = 15_000L
+        const val BACK_TWICE_MS = 1500L
         const val SEEK_MS = 10_000L
         const val SEEK_QUIET_MS = 3000L // cargar justo después de avanzar no es un corte
         const val DAMAGED = "Este vídeo no se puede leer: parece dañado o a medio descargar. Pulsa Atrás para elegir otro."

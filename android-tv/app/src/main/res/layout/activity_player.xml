@@ -5,6 +5,8 @@
     <androidx.media3.ui.PlayerView
         android:id="@+id/player" android:layout_width="match_parent" android:layout_height="match_parent"
         android:focusable="true" app:controller_layout_id="@layout/player_controls" app:show_buffering="when_playing" />
+    <!-- La página oficial de un canal (OfficialPage) -->
+    <FrameLayout android:id="@+id/page" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone" />
     <!-- El rótulo del canal y los avisos -->
     <LinearLayout android:id="@+id/banner" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_gravity="bottom" android:background="@drawable/scrim_text" android:orientation="vertical"

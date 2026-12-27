@@ -36,10 +36,11 @@ class LiveZapper(private val streams: List<Int>, start: Int) {
     /** Salto automático, en el mismo sentido en que se iba. */
     fun skip() = move()
 
-    fun working(now: Long) {
+    /** `remember`: la próxima vez se empieza por esta señal. La página oficial no: antes van siempre las señales. */
+    fun working(now: Long, remember: Boolean = true) {
         failures = 0
         tried = 1
-        good[index] = stream
+        if (remember) good[index] = stream
         if (workingSince < 0) workingSince = now
     }
 

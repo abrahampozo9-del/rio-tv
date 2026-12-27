@@ -9,6 +9,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.ProgressBar
@@ -356,14 +357,44 @@ class PlayerActivity : Screen() {
             rememberChannel(z)
         }, onShown = {
             showMessage("$name, en su página oficial. Muévete con las flechas y OK. Atrás vuelve a los canales.")
+        }, onCookies = {
+            askCookies(name)
         }, onPlaying = {
+            hideCookies()
             showChannel(name, liveIds.getOrNull(z.index), liveLogos.getOrNull(z.index))
         }, onFailed = { liveFailed() }).also { it.open() }
     }
 
+    /** El aviso de cookies de la web, con un botón grande que se pulsa con OK. */
+    private fun askCookies(name: String) {
+        findViewById<ViewGroup>(R.id.page).descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        findViewById<TextView>(R.id.cookiesTitle).text = "Para ver $name, acepta las cookies de su web"
+        findViewById<View>(R.id.cookiesOptions).setOnClickListener {
+            hideCookies()
+            page?.showOptions()
+        }
+        findViewById<View>(R.id.cookies).visibility = View.VISIBLE
+        findViewById<View>(R.id.cookiesAccept).run {
+            setOnClickListener {
+                hideCookies()
+                showMessage("$name: abriendo su página oficial…", keep = true)
+                page?.acceptCookies()
+            }
+            requestFocus()
+        }
+    }
+
+    private fun hideCookies() {
+        findViewById<View>(R.id.cookies).visibility = View.GONE
+        findViewById<ViewGroup>(R.id.page).descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+    }
+
+    private val askingCookies get() = findViewById<View>(R.id.cookies).visibility == View.VISIBLE
+
     private fun closePage() {
         val old = page ?: return
         page = null
+        hideCookies()
         old.close()
         findViewById<View>(R.id.player).run {
             visibility = View.VISIBLE
@@ -382,7 +413,7 @@ class PlayerActivity : Screen() {
     override fun onBackPressed() {
         val again = now - backAt < BACK_TWICE_MS
         backAt = now
-        if (page != null && !again && page!!.back()) return
+        if (page != null && !again && !askingCookies && page!!.back()) return
         super.onBackPressed()
     }
 
@@ -619,7 +650,7 @@ class PlayerActivity : Screen() {
         if (zapper == null) return seekKey(event) || super.dispatchKeyEvent(event)
         // En la página oficial las flechas recorren la página; con su vídeo a pantalla completa, cambian de canal
         val arrow = event.keyCode == KeyEvent.KEYCODE_DPAD_UP || event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN
-        if (event.keyCode != KeyEvent.KEYCODE_BACK) page?.touched()
+        if (event.keyCode != KeyEvent.KEYCODE_BACK && !askingCookies) page?.touched()
         if (step == 0 || arrow && page?.isFullScreen == false) return super.dispatchKeyEvent(event)
         // Una pulsación, un canal: la tecla mantenida se repite sola y pasaría varios de golpe
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) zap(step)

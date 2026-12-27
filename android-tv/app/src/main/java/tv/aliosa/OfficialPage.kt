@@ -27,13 +27,15 @@ import android.webkit.WebViewClient
  *
  * Cuando el vídeo arranca, se pide la pantalla completa del navegador para el reproductor entero, con sus
  * anuncios y sus controles. Si esa web ya dio el vídeo aquí otra vez, mientras carga no se ve la página; si
- * no arranca, se enseña, porque pedirá algo: las cookies, la sesión o un aviso. Eso lo contesta siempre la persona.
+ * no arranca, se enseña, porque pedirá algo: la sesión o un aviso. Eso lo contesta siempre la persona, también las
+ * cookies: con el mando cuesta llegar a su botón, así que la app lo pone en grande, pero no lo pulsa por ella.
  */
 class OfficialPage(
     private val box: ViewGroup,
     private val url: String,
     private val onReady: () -> Unit,
     private val onShown: () -> Unit, // la página queda a la vista: hay que manejarla
+    private val onCookies: () -> Unit, // la web pide las cookies: hay que preguntar a la persona
     private val onPlaying: () -> Unit, // el vídeo, a pantalla completa
     private val onFailed: () -> Unit
 ) {
@@ -49,6 +51,7 @@ class OfficialPage(
     private var covered = false
     private var fullAsked = 0
     private var autoFull = false // la pantalla completa la ha puesto la app, no la persona
+    private var cookiesAsked = false
     private val uncover = Runnable { show() }
 
     /** Mira cada segundo si el vídeo ya va, para ponerlo a pantalla completa. */
@@ -58,7 +61,14 @@ class OfficialPage(
             if (isFullScreen) return
             main.postDelayed(this, 1000)
             if (Uri.parse(view.url.orEmpty()).host != host) return // está iniciando sesión en otra dirección
-            view.evaluateJavascript(LOOK) { if (it == "\"playing\"") goFull() }
+            view.evaluateJavascript(LOOK) {
+                if (it == "\"playing\"") goFull()
+                if (it == "\"cookies\"" && !cookiesAsked && web != null) {
+                    cookiesAsked = true
+                    main.removeCallbacks(uncover)
+                    onCookies()
+                }
+            }
         }
     }
 
@@ -138,6 +148,22 @@ class OfficialPage(
     /** Con la página tapada, cualquier tecla la enseña: así nadie se queda delante de una pantalla negra. */
     fun touched() {
         if (covered) show()
+    }
+
+    /** La persona ha aceptado las cookies: se pulsa el botón de la web, que lo recuerda, y se espera al vídeo. */
+    fun acceptCookies() {
+        val view = web ?: return
+        covered = true
+        view.alpha = 0f
+        view.requestFocus()
+        main.postDelayed(uncover, COVER_MS)
+        view.evaluateJavascript(ACCEPT, null)
+    }
+
+    /** Prefiere contestar en la propia página, donde también puede configurarlas o rechazarlas. */
+    fun showOptions() {
+        show()
+        web?.requestFocus()
     }
 
     private fun show() {
@@ -285,10 +311,16 @@ class OfficialPage(
               return top && box.contains(top) ? box : null;
             }"""
 
+        /** El botón de aceptar del aviso de cookies, que es el mismo en las dos webs. */
+        private const val AGREE = "#didomi-notice-agree-button"
+        private const val ACCEPT = "(function () { var ok = document.querySelector('$AGREE'); if (ok) ok.click(); })()"
+
         /** En atresplayer el directo espera a que se pulse «Directo»: se pulsa si está a la vista y nada lo tapa. */
         private const val LOOK = """(function () { $FIND
             if (document.fullscreenElement) return 'full';
             if (rioFind()) return 'playing';
+            var ok = document.querySelector('$AGREE');
+            if (ok && ok.getBoundingClientRect().width > 0) return 'cookies';
             if (!window.rioPressed) [].slice.call(document.querySelectorAll('button')).some(function (b) {
               if (b.innerText.trim() !== 'Directo') return false;
               var r = b.getBoundingClientRect(), top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);

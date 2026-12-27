@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -23,11 +24,17 @@ import android.webkit.WebViewClient
  * La página oficial de un canal, a pantalla completa y sin salir de la app. Se usa tal cual, como en un
  * navegador: con sus anuncios, sus avisos, su registro y su límite por país. Si alguien inicia sesión, lo hace
  * en la propia página y la sesión se queda en las cookies de este aparato: la app no lee ni apunta nada.
+ *
+ * Cuando el vídeo arranca, se pide la pantalla completa del navegador para el reproductor entero, con sus
+ * anuncios y sus controles. Si esa web ya dio el vídeo aquí otra vez, mientras carga no se ve la página; si
+ * no arranca, se enseña, porque pedirá algo: las cookies, la sesión o un aviso. Eso lo contesta siempre la persona.
  */
 class OfficialPage(
     private val box: ViewGroup,
     private val url: String,
     private val onReady: () -> Unit,
+    private val onShown: () -> Unit, // la página queda a la vista: hay que manejarla
+    private val onPlaying: () -> Unit, // el vídeo, a pantalla completa
     private val onFailed: () -> Unit
 ) {
     private val main = Handler(Looper.getMainLooper())
@@ -38,6 +45,22 @@ class OfficialPage(
     private var retried = false
     private var ready = false
     private var broken = false // la carga en curso ha dado error
+    private val host = Uri.parse(url).host.orEmpty()
+    private var covered = false
+    private var fullAsked = 0
+    private var autoFull = false // la pantalla completa la ha puesto la app, no la persona
+    private val uncover = Runnable { show() }
+
+    /** Mira cada segundo si el vídeo ya va, para ponerlo a pantalla completa. */
+    private val look = object : Runnable {
+        override fun run() {
+            val view = web ?: return
+            if (isFullScreen) return
+            main.postDelayed(this, 1000)
+            if (Uri.parse(view.url.orEmpty()).host != host) return // está iniciando sesión en otra dirección
+            view.evaluateJavascript(LOOK) { if (it == "\"playing\"") goFull() }
+        }
+    }
 
     /** Con el vídeo a pantalla completa ya no hay nada que recorrer: arriba y abajo pueden cambiar de canal. */
     val isFullScreen get() = full != null
@@ -67,6 +90,8 @@ class OfficialPage(
             box.addView(view, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             box.visibility = View.VISIBLE
             box.keepScreenOn = true
+            covered = Prefs.officialSeen(host)
+            if (covered) view.alpha = 0f
             view.requestFocus()
             load()
         } catch (e: Exception) { // un aparato sin WebView
@@ -79,6 +104,7 @@ class OfficialPage(
     fun back(): Boolean {
         val view = web ?: return false
         if (isFullScreen) {
+            if (autoFull) return false // no hay página que enseñar: directo a los canales
             fullCallback?.onCustomViewHidden()
             hideFull()
             return true
@@ -107,6 +133,34 @@ class OfficialPage(
         box.removeAllViews()
         web?.destroy()
         web = null
+    }
+
+    /** Con la página tapada, cualquier tecla la enseña: así nadie se queda delante de una pantalla negra. */
+    fun touched() {
+        if (covered) show()
+    }
+
+    private fun show() {
+        main.removeCallbacks(uncover)
+        covered = false
+        web?.alpha = 1f
+        if (ready && !isFullScreen) onShown()
+    }
+
+    /** El navegador solo da la pantalla completa tras una tecla: se le manda una que las páginas no usan. */
+    private fun goFull() {
+        val view = web ?: return
+        if (isFullScreen || view.url == null) return
+        if (fullAsked++ >= MAX_ASKED) {
+            main.removeCallbacks(look)
+            if (covered) show()
+            return
+        }
+        view.evaluateJavascript(ARM) {
+            if (view !== web) return@evaluateJavascript
+            view.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_F9))
+            view.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_F9))
+        }
     }
 
     private fun load() {
@@ -147,6 +201,8 @@ class OfficialPage(
             ready = true
             main.removeCallbacks(tooSlow)
             onReady()
+            if (covered) main.postDelayed(uncover, COVER_MS) else show()
+            main.postDelayed(look, 1000)
         }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -180,10 +236,17 @@ class OfficialPage(
             }
             full = view
             fullCallback = callback
+            autoFull = fullAsked > 0
+            main.removeCallbacks(look)
+            main.removeCallbacks(uncover)
+            covered = false
+            web?.alpha = 1f
+            Prefs.saveOfficialSeen(host)
             view.setBackgroundColor(Color.BLACK)
             box.addView(view, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             web?.visibility = View.INVISIBLE
             view.requestFocus()
+            onPlaying()
         }
 
         override fun onHideCustomView() = hideFull()
@@ -198,6 +261,49 @@ class OfficialPage(
     companion object {
         private const val TAG = "RioTV"
         private const val TIMEOUT_MS = 30_000L
+        private const val COVER_MS = 15_000L
+        private const val MAX_ASKED = 3
+
+        /**
+         * El reproductor: el vídeo grande que está en marcha y lo que tenga encima (anuncios, controles), que va en
+         * los elementos que lo envuelven con su mismo tamaño. Si otra cosa lo tapa, como el aviso de cookies, no cuenta.
+         */
+        private const val FIND = """
+            function rioFind() {
+              var v = [].slice.call(document.querySelectorAll('video')).filter(function (x) {
+                return !x.paused && !x.ended && x.readyState > 2 && x.getBoundingClientRect().width > innerWidth * 0.4; })[0];
+              if (!v) return null;
+              var r = v.getBoundingClientRect(), box = v;
+              for (var p = v.parentElement; p && p !== document.body; p = p.parentElement) {
+                var q = p.getBoundingClientRect();
+                if (Math.abs(q.width - r.width) > r.width * 0.03 || Math.abs(q.height - r.height) > r.height * 0.03) break;
+                box = p;
+              }
+              var x = (Math.max(r.left, 0) + Math.min(r.right, innerWidth)) / 2, y = (Math.max(r.top, 0) + Math.min(r.bottom, innerHeight)) / 2;
+              var top = document.elementFromPoint(x, y);
+              return top && box.contains(top) ? box : null;
+            }"""
+
+        /** En atresplayer el directo espera a que se pulse «Directo»: se pulsa si está a la vista y nada lo tapa. */
+        private const val LOOK = """(function () { $FIND
+            if (document.fullscreenElement) return 'full';
+            if (rioFind()) return 'playing';
+            if (!window.rioPressed) [].slice.call(document.querySelectorAll('button')).some(function (b) {
+              if (b.innerText.trim() !== 'Directo') return false;
+              var r = b.getBoundingClientRect(), top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+              if (!top || !b.contains(top)) return false;
+              window.rioPressed = true; b.click(); return true;
+            });
+            return 'waiting';
+          })()"""
+
+        private const val ARM = """(function () { $FIND
+            document.addEventListener('keydown', function (e) {
+              if (e.key !== 'F9') return;
+              e.preventDefault(); e.stopImmediatePropagation();
+              var box = rioFind(); if (box) box.requestFullscreen().catch(function () {});
+            }, { capture: true, once: true });
+          })()"""
 
         /** Se descartan market:, intent: y demás, con los que una página intenta abrir otra app. */
         fun isWeb(uri: Uri) = uri.scheme == "https" || uri.scheme == "http"

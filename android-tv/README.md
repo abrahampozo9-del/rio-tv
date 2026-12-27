@@ -120,7 +120,9 @@ guárdala y no la subas. Si se pierde, hay que desinstalar la app una vez.
   llevan, detrás de todas sus señales, la página del directo en la web de la cadena.
   Se abre entera dentro de la app, con sus anuncios, su aviso de cookies, su registro
   si lo pide y su límite a España; no se salta nada de eso. La sesión se inicia en la
-  propia página y se queda en las cookies del aparato. Las flechas y OK recorren la
+  propia página y se queda en las cookies del aparato. En cuanto el vídeo arranca, pasa
+  solo a pantalla completa, con sus anuncios y controles; desde la segunda vez, la
+  página no se ve mientras carga, salvo que pida algo. Las flechas y OK recorren la
   página; con el vídeo a pantalla completa, arriba y abajo cambian de canal. Atrás
   retrocede y, dos veces seguidas, vuelve a los canales. Si la página tampoco carga,
   lo dice y vuelve sola a los canales. Las condiciones de cada

@@ -354,7 +354,10 @@ class PlayerActivity : Screen() {
         page = OfficialPage(findViewById(R.id.page), url, onReady = {
             z.working(SystemClock.elapsedRealtime(), remember = false)
             rememberChannel(z)
+        }, onShown = {
             showMessage("$name, en su página oficial. Muévete con las flechas y OK. Atrás vuelve a los canales.")
+        }, onPlaying = {
+            showChannel(name, liveIds.getOrNull(z.index), liveLogos.getOrNull(z.index))
         }, onFailed = { liveFailed() }).also { it.open() }
     }
 
@@ -616,6 +619,7 @@ class PlayerActivity : Screen() {
         if (zapper == null) return seekKey(event) || super.dispatchKeyEvent(event)
         // En la página oficial las flechas recorren la página; con su vídeo a pantalla completa, cambian de canal
         val arrow = event.keyCode == KeyEvent.KEYCODE_DPAD_UP || event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN
+        if (event.keyCode != KeyEvent.KEYCODE_BACK) page?.touched()
         if (step == 0 || arrow && page?.isFullScreen == false) return super.dispatchKeyEvent(event)
         // Una pulsación, un canal: la tecla mantenida se repite sola y pasaría varios de golpe
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) zap(step)

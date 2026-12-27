@@ -3,7 +3,7 @@
 App para Android TV y Chromecast con Google TV: tele en directo
 (lista pública IPTV-org de España) y catálogo personal servido por Jellyfin
 desde un PC de la red local. Una sola cuenta por aparato, inicio con dos
-opciones grandes (TV y CINE SERIES), CÁMARA debajo, y manejo con el mando del Chromecast (cruceta, OK,
+opciones grandes (TV y CINE SERIES), CÁMARA y AJUSTES debajo, y manejo con el mando del Chromecast (cruceta, OK,
 atrás; viendo la TV, arriba/abajo cambia de canal).
 
 Antes se llamaba Aliosa TV: el identificador interno sigue siendo `tv.aliosa`
@@ -34,9 +34,10 @@ Opción B, con adb desde el PC:
 3. Desde el PC: `adb connect <IP-del-Chromecast>:5555` y luego
    `adb install -r app-debug.apk`.
 
-Al abrirla por primera vez pide la dirección del servidor Jellyfin
-(por ejemplo `http://192.168.1.50:8096`), usuario y contraseña. Quedan
-guardados en el Chromecast.
+Al abrirla por primera vez pregunta de dónde salen las películas: un servidor
+Jellyfin (dirección, por ejemplo `http://192.168.1.50:8096`, usuario y
+contraseña, que quedan guardados en el Chromecast), un disco USB o, si solo se
+quiere ver la tele, de ningún sitio.
 
 ## Actualizaciones
 
@@ -46,15 +47,15 @@ día, la baja y la instala cuando nadie la está usando (Android 12 o posterior)
 Cada publicación lleva dos archivos: `rio-tv.apk` y `rio-tv.json`, que hace
 `./publicar.sh`.
 
-- Hay que permitirlo una vez: inicio → **Servidor y cuenta** → botón de abajo.
-  Ese mismo botón busca una versión nueva al momento.
+- Hay que permitirlo una vez: inicio → **AJUSTES** → «Versión».
+  Ahí mismo se busca una versión nueva al momento.
 - Android solo acepta la actualización si lleva la misma firma. Si compilas la
   app con la tuya, cambia `Updater.feed` por la dirección de tus versiones.
 
 ## Si cambia la IP del PC
 
 La IP del PC es por DHCP y puede cambiar. Dos soluciones:
-- En la app: inicio → **Servidor y cuenta**, corrige la
+- En la app: inicio → **AJUSTES** → «Servidor de casa», corrige la
   dirección y vuelve a conectar.
 - Mejor a la larga: en el router, reserva una IP fija para el PC
   (DHCP estático por MAC) y no cambiará nunca.
@@ -84,21 +85,27 @@ guárdala y no la subas. Si se pierde, hay que desinstalar la app una vez.
 
 ## Qué hace
 
-- Inicio: TV y CINE SERIES, en grande, y CÁMARA debajo.
+- Inicio: TV y CINE SERIES, en grande, con el último canal y la película a medias;
+  debajo, CÁMARA y AJUSTES (`SettingsActivity`).
 - CINE SERIES (`CatalogActivity`): filas de carátulas (Continuar viendo,
   Películas, Series) y arriba el título, la sinopsis y el fondo de lo enfocado.
   Reproducción con Media3, directa o transcodificada en el PC según el formato.
   El progreso se guarda en Jellyfin, así que se comparte con su app oficial.
 - Disco USB (`Disk`): sin servidor, enseña en CINE SERIES los vídeos de un disco
-  enchufado a la TV box. Se activa en **Servidor y cuenta** → «Ver películas de un
-  disco USB». El disco tiene que estar en exFAT o FAT32 (Android no lee NTFS). El
+  enchufado a la TV box. Se activa en **AJUSTES** → «Disco USB». El disco tiene que estar en exFAT o FAT32 (Android no lee NTFS). El
   título, el año y el episodio salen del nombre del archivo (`VideoName`); la
   imagen es un fotograma, y el minuto se guarda en la tele. No hay PC que
   convierta: si el aparato no entiende el sonido o la imagen, lo dice.
 - En la ficha de una película se ve su tráiler (`Trailer.kt`), con el reproductor
   oficial de YouTube y sin clave de API: la dirección la guarda Jellyfin, en el
   idioma de los metadatos de la biblioteca. Sin tráiler, la ficha queda igual.
-- Música: `LibraryActivity` sabe mostrarla, pero no está en el menú.
+- Datos técnicos (`Reports`): solo si se pulsa «Aceptar» en el aviso, y se cambia en
+  **AJUSTES**. Apunta el modelo del aparato, su memoria y su conexión, si lee el
+  disco, el formato de lo que se reproduce, lo que tarda en empezar, los cortes
+  (`Watch`), los fallos y qué pantallas se usan; nunca títulos, canales, cuentas ni
+  direcciones. Si la lista crece, hay que volver a pedir permiso. Va cifrado (`Sealed`) a los registros de un Jellyfin concreto; en
+  cualquier otro servidor, y sin servidor, ni se pregunta ni se apunta nada. Si
+  compilas la app para ti, cambia `Reports.publicKey` y `Reports.server`.
 - TV: lista IPTV-org de España (https://iptv-org.github.io/iptv/countries/es.m3u),
   sin duplicados ni canales marcados como no 24/7. La primera lista son
   «Los de siempre» (La 1, La 2, Antena 3, Canal Sur, Historia, DMAX…; el
@@ -116,7 +123,8 @@ guárdala y no la subas. Si se pierde, hay que desinstalar la app una vez.
   elige en tarjetas y Atrás vuelve a ellas. Viendo una, arriba y abajo
   cambian de cámara; OK abre el menú para añadir otra o cambiar sus datos, que
   solo se guardan en la tele. La contraseña no puede llevar «@».
-- Letra normal o grande, desde el inicio.
+- Letra normal o grande, en AJUSTES.
+- La letra es Figtree, de licencia libre (`LICENCIA-Figtree.txt`).
 
 ## Pendiente
 

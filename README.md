@@ -8,12 +8,12 @@ App para Android TV y Chromecast con Google TV que junta en un solo sitio la tel
 - **CINE SERIES:** el catálogo de tu servidor Jellyfin, con carátulas, sinopsis y «Continuar viendo». Reproduce sin convertir siempre que la tele lo admita, incluidos 4K y HDR.
 - **CÁMARA:** las cámaras de tu red local por RTSP, sin pasar por internet.
 - **Se actualiza sola** desde las [versiones publicadas aquí](https://github.com/abrahampozo9-del/rio-tv/tree/descargas), cuando nadie la está usando.
-- **Letra normal o grande**, a elegir desde el inicio.
+- **Letra normal o grande**, a elegir en AJUSTES.
 
 ## Qué necesitas
 
 - Un Chromecast con Google TV u otro aparato con Android TV 6 o posterior.
-- Para CINE SERIES, un servidor Jellyfin en tu red.
+- Para CINE SERIES, un servidor Jellyfin en tu red o un disco USB con los vídeos.
 - Para compilar, JDK 17 y el SDK de Android 34.
 
 ## Empezar
@@ -24,11 +24,13 @@ cd android-tv
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-La primera vez pide la dirección de tu servidor Jellyfin, el usuario y la contraseña. Cómo instalarla paso a paso, la firma y el detalle de cada pantalla están en [android-tv/README.md](android-tv/README.md).
+La primera vez pregunta de dónde salen las películas: un servidor Jellyfin, un disco USB o ninguno, para usar solo la tele. Cómo instalarla paso a paso, la firma y el detalle de cada pantalla están en [android-tv/README.md](android-tv/README.md).
 
 ## Privacidad
 
 El repositorio no trae servidores, cuentas ni cámaras configurados. Lo que escribes en la app se guarda en el propio aparato.
+
+La app puede apuntar datos técnicos (aparato, memoria, conexión, cortes y fallos; nunca títulos, canales ni cuentas), pero solo pregunta por ellos en el servidor Jellyfin de quien la hace y solo si se pulsa «Aceptar». Con cualquier otro servidor no se apunta ni se envía nada.
 
 ## De dónde salen los canales
 
@@ -38,4 +40,4 @@ RIO TV no tiene relación con las cadenas, con Jellyfin ni con Google.
 
 ## Componentes de terceros
 
-Usa AndroidX Media3 y las corrutinas de Kotlin (Apache 2.0), y JLayer (LGPL) para el sonido MP2.
+Usa AndroidX Media3 y las corrutinas de Kotlin (Apache 2.0), y JLayer (LGPL) para el sonido MP2. La letra es Figtree (OFL).

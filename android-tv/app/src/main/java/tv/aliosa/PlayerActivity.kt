@@ -6,13 +6,11 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.text.SpannableString
-import android.text.Spanned
-import android.text.style.RelativeSizeSpan
 import android.util.Log
 import android.view.KeyEvent
 import android.view.View
 import android.widget.Button
+import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -22,11 +20,19 @@ import androidx.media3.common.Tracks
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.ui.DefaultTimeBar
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.R as MediaR
+import androidx.media3.ui.TimeBar
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class PlayerActivity : Screen() {
 
@@ -44,20 +50,26 @@ class PlayerActivity : Screen() {
     private var stopReported = false
     private val handler = Handler(Looper.getMainLooper())
     private var progressRunnable: Runnable? = null
-    private val hideName = Runnable { findViewById<TextView>(R.id.channelName).visibility = View.GONE }
+    private val hideName = Runnable { findViewById<View>(R.id.banner).visibility = View.GONE }
     private val nextLive = Runnable { zapper?.let { it.skip(); playLive() } }
     private val retryLive = Runnable { playLive() }
     private val liveTimeout = Runnable { liveFailed() }
     private val retryMovie = Runnable { player?.prepare() }
     private val slowMovie = Runnable {
-        showName(
+        showMessage(
             if (onDisk) "El disco no responde. Mira que siga enchufado: la película seguirá sola."
             else "El wifi va lento. Sigue sola en un momento…",
             keep = true
         )
     }
     private var guideJob: Job? = null
+    private val watch = Watch()
+    private var playReported = false
+    private var preloaded = false
+    private var seekedAt = -SEEK_QUIET_MS
+    private val now get() = SystemClock.elapsedRealtime()
     private var movieRetries = 0
+    private var unreadable = false // el reproductor no ha entendido ni el archivo: suele estar a medio descargar
     private var unsupported = Convert.NOTHING // lo que falta en una película del disco, que ningún PC convierte
     private var convert = Convert.NOTHING // lo que se le ha pedido al PC que convierta
     private var inFront = false
@@ -75,21 +87,32 @@ class PlayerActivity : Screen() {
                 .setLoadControl(liveBuffer())
                 .build()
         } else {
-            val wanted = LibraryActivity.itemFromBundle(intent.getBundleExtra("item")!!).let {
+            val wanted = Item.from(intent.getBundleExtra("item")!!).let {
                 it.copy(positionTicks = savedInstanceState?.getLong("position") ?: it.positionTicks)
             }
             item = wanted
             val loaded = Ready.take(wanted)
             ready = loaded != null
+            preloaded = ready
             movie = loaded ?: MoviePlayer(hidden = false)
             player = movie!!.player
         }
         player?.addListener(listener)
+        player?.addAnalyticsListener(object : AnalyticsListener {
+            override fun onDroppedVideoFrames(time: AnalyticsListener.EventTime, count: Int, ms: Long) {
+                watch.dropped += count
+            }
+
+            override fun onRenderedFirstFrame(time: AnalyticsListener.EventTime, output: Any, renderTimeMs: Long) = shown()
+        })
+        Images.trimMemory(all = false) // esa memoria la aprovecha el vídeo
         view.player = player
-        if (movie != null) {
-            view.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { showSubtitleButton() })
-            findViewById<Button>(R.id.subtitles).setOnClickListener { changeSubtitles() }
-        }
+        if (movie != null) prepareMovieControls(view) else prepareLiveControls(view)
+        view.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { 
+            if (it == View.VISIBLE) showControls()
+            placeSubtitles()
+        })
+        findViewById<View>(MediaR.id.exo_center_controls).addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeSubtitles() }
         view.requestFocus()
 
         val names = intent.getStringArrayListExtra("liveNames")
@@ -132,6 +155,7 @@ class PlayerActivity : Screen() {
     /** Ya venía cargada desde la carátula o la ficha: solo falta enseñarla. */
     private fun showReady() {
         findViewById<PlayerView>(R.id.player).useController = false
+        watch.open(now)
         movie!!.show()
         resumePlaying = true // empieza en onResume
         // Lo que pasó antes de llegar aquí no se vuelve a avisar solo
@@ -143,7 +167,8 @@ class PlayerActivity : Screen() {
 
     private fun openMovie(what: Item) {
         findViewById<PlayerView>(R.id.player).useController = false // hasta que empiece, para no tapar el aviso
-        showName("Preparando…", keep = true)
+        showMessage("Preparando…", keep = true)
+        watch.open(now)
         CoroutineScope(Dispatchers.Main).launch {
             try {
                 val (url, session) = Movies.playbackUrl(what, convert)
@@ -152,7 +177,7 @@ class PlayerActivity : Screen() {
                 // Si mientras tanto se ha salido con el botón de inicio, no debe sonar por detrás
                 if (inFront) p.play() else resumePlaying = true
             } catch (e: Exception) {
-                showName(Movies.explain(what.id, e), keep = true)
+                showMessage(Movies.explain(what.id, e), keep = true)
             }
         }
     }
@@ -162,6 +187,7 @@ class PlayerActivity : Screen() {
         val p = player ?: return
         handler.removeCallbacks(slowMovie)
         findViewById<PlayerView>(R.id.player).useController = false // taparía el mensaje
+        if (error.errorCode in 3000..3999) unreadable = true
         val more = when (error.errorCode) {
             in 3000..4999 -> Convert.ALL
             in 5000..5999 -> Convert.AUDIO
@@ -169,14 +195,21 @@ class PlayerActivity : Screen() {
         }
         when {
             // Con un disco no hay PC que lo convierta
-            more != null && onDisk -> showName("Este aparato no sabe reproducir este vídeo.", keep = true)
+            more != null && onDisk -> {
+                Reports.play(true, p.currentTracks, error)
+                showMessage(if (unreadable) DAMAGED else "Este aparato no sabe reproducir este vídeo.", keep = true)
+            }
             more != null && more > convert -> convertMovie(more)
             more == null && started && movieRetries < 5 -> {
                 movieRetries++
-                showName("Se ha cortado. Recuperando…", keep = true)
+                watch.failures++
+                showMessage("Se ha cortado. Recuperando…", keep = true)
                 handler.postDelayed(retryMovie, 3000)
             }
-            else -> showName("No se pudo reproducir. Pulsa Atrás y prueba otra vez.", keep = true)
+            else -> {
+                Reports.play(onDisk, p.currentTracks, error)
+                showMessage(if (unreadable) DAMAGED else "No se pudo reproducir. Pulsa Atrás y prueba otra vez.", keep = true)
+            }
         }
     }
 
@@ -188,8 +221,14 @@ class PlayerActivity : Screen() {
 
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (isPlaying) watch.play(now) else if (player?.playbackState == Player.STATE_READY) watch.pause(now)
             // Sin esto el salvapantallas de la tele salta en mitad de un programa
             findViewById<PlayerView>(R.id.player).keepScreenOn = isPlaying
+        }
+
+        override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) seekedAt = now
+            showEnd(new.positionMs)
         }
 
         /** Lo que la tele no entiende no siempre da error: puede quedarse sin imagen o sin sonido. */
@@ -213,12 +252,15 @@ class PlayerActivity : Screen() {
         override fun onPlaybackStateChanged(state: Int) {
             when (state) {
                 Player.STATE_READY -> {
+                    watch.ready(now)
+                    if (player?.currentTracks?.isTypeSelected(C.TRACK_TYPE_VIDEO) != true) shown() // solo hay sonido
+                    unreadable = false
                     if (zapper == null) {
                         handler.removeCallbacks(slowMovie)
                         when (unsupported) {
-                            Convert.NOTHING -> showName("")
-                            Convert.AUDIO -> showName("Este aparato no sabe reproducir el sonido de esta película.")
-                            Convert.ALL -> showName("Este aparato no sabe reproducir la imagen de esta película.", keep = true)
+                            Convert.NOTHING -> showMessage("")
+                            Convert.AUDIO -> showMessage("Este aparato no sabe reproducir el sonido de esta película.")
+                            Convert.ALL -> showMessage("Este aparato no sabe reproducir la imagen de esta película.", keep = true)
                         }
                         findViewById<PlayerView>(R.id.player).useController = true
                         if (!started) reportStart()
@@ -233,7 +275,11 @@ class PlayerActivity : Screen() {
                     }
                 }
                 // Un canal que se queda cargando tampoco emite
-                Player.STATE_BUFFERING -> if (zapper != null) armLiveTimeout() else if (started) {
+                Player.STATE_BUFFERING -> if (zapper != null) {
+                    watch.buffering(now)
+                    armLiveTimeout()
+                } else if (started) {
+                    watch.buffering(now, asked = now - seekedAt < SEEK_QUIET_MS)
                     handler.removeCallbacks(slowMovie)
                     handler.postDelayed(slowMovie, 3000)
                 }
@@ -255,6 +301,17 @@ class PlayerActivity : Screen() {
         }
     }
 
+    /** Sale la primera imagen de lo que se ha puesto. */
+    private fun shown() {
+        watch.shown(now)
+        if (item == null || playReported) return
+        playReported = true
+        player?.let {
+            Reports.play(onDisk, it.currentTracks, more = JSONObject().put("start_ms", watch.lastStartMs)
+                .put("preloaded", preloaded).put("convert", convert.name))
+        }
+    }
+
     private fun playLive() {
         val z = zapper ?: return
         handler.removeCallbacks(nextLive)
@@ -262,13 +319,14 @@ class PlayerActivity : Screen() {
         val stream = liveStreams[z.index][z.stream]
         dataSource.setUserAgent(stream.userAgent ?: USER_AGENT)
         dataSource.setDefaultRequestProperties(stream.referrer?.let { mapOf("Referer" to it) } ?: emptyMap())
+        watch.open(now)
         player?.setMediaItem(MediaItem.fromUri(stream.url))
         player?.prepare()
         player?.play()
         armLiveTimeout()
         val name = liveNames.getOrElse(z.index) { "" }
         Log.i("RioTV", "Canal ${z.index + 1} de ${liveStreams.size}: $name (señal ${z.stream + 1})")
-        showName(withProgramme(name, liveIds.getOrNull(z.index)))
+        showChannel(name, liveIds.getOrNull(z.index))
     }
 
     private fun armLiveTimeout() {
@@ -291,26 +349,27 @@ class PlayerActivity : Screen() {
         player?.stop()
         if (!hasInternet()) {
             // La culpa no es del canal: se espera en él a que vuelva la conexión
-            showName("Sin conexión a internet. Reintentando…", keep = true)
+            showMessage("Sin conexión a internet. Reintentando…", keep = true)
             handler.postDelayed(retryLive, 5000)
             return
         }
+        watch.failures++
         val name = liveNames.getOrElse(z.index) { "Este canal" }
         when (z.failed(SystemClock.elapsedRealtime())) {
             LiveZapper.Next.RETRY -> {
-                showName("Recuperando la señal de $name…", keep = true)
+                showMessage("Recuperando la señal de $name…", keep = true)
                 handler.postDelayed(retryLive, 2000)
             }
             LiveZapper.Next.SPARE -> {
-                showName("Buscando otra señal de $name…", keep = true)
+                showMessage("Buscando otra señal de $name…", keep = true)
                 handler.postDelayed(retryLive, 300)
             }
             LiveZapper.Next.SKIP -> {
-                showName("$name no emite ahora. Pasando al siguiente…", keep = true)
+                showMessage("$name no emite ahora. Pasando al siguiente…", keep = true)
                 handler.postDelayed(nextLive, 2500)
             }
             LiveZapper.Next.WAIT -> {
-                showName(
+                showMessage(
                     "Varios canales seguidos no funcionan. Pulsa ▲ ▼ para probar otro; mientras, sigo intentándolo.",
                     keep = true
                 )
@@ -325,23 +384,76 @@ class PlayerActivity : Screen() {
         return cm.getNetworkCapabilities(net)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
     }
 
-    /** El nombre del canal y, debajo y más pequeño, lo que están echando. */
-    private fun withProgramme(name: String, id: String?): CharSequence {
-        val now = id?.let { Guide.now(it) } ?: return name
-        return SpannableString("$name\n${now.title}  ·  hasta las ${Guide.hour(now.end)}").apply {
-            setSpan(RelativeSizeSpan(0.65f), name.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    private fun prepareMovieControls(view: PlayerView) {
+        findViewById<Button>(R.id.subtitles).setOnClickListener { changeSubtitles() }
+        // De diez en diez segundos; con la tecla mantenida se avanza deprisa
+        findViewById<DefaultTimeBar>(MediaR.id.exo_progress).run {
+            setKeyTimeIncrement(SEEK_MS)
+            addListener(object : TimeBar.OnScrubListener {
+                override fun onScrubStart(bar: TimeBar, position: Long) = showEnd(position)
+                override fun onScrubMove(bar: TimeBar, position: Long) = showEnd(position)
+                override fun onScrubStop(bar: TimeBar, position: Long, canceled: Boolean) {}
+            })
         }
+        view.setShowNextButton(false)
+        view.setShowPreviousButton(false)
+        val what = item ?: return
+        findViewById<TextView>(R.id.playing).text = what.title
+        showInfo(R.id.playingInfo, if (what.seriesName == null) "" else listOfNotNull(
+            what.parentIndexNumber?.let { t -> what.indexNumber?.let { "T$t E$it" } }, what.name
+        ).joinToString("  ·  "))
     }
 
-    /** El botón de subtítulos sale y se va con los controles, y solo si la película los trae. */
-    private fun showSubtitleButton() {
+    /** En directo no hay por dónde avanzar: solo qué echan y la pausa. */
+    private fun prepareLiveControls(view: PlayerView) {
+        view.setShowRewindButton(false)
+        view.setShowFastForwardButton(false)
+        view.setShowNextButton(false)
+        view.setShowPreviousButton(false)
+        findViewById<View>(R.id.timeline).visibility = View.GONE
+        findViewById<TextView>(R.id.ends).text = "EN DIRECTO"
+    }
+
+    /** Al salir los controles se pone al día lo que cambia solo. */
+    private fun showControls() {
+        val z = zapper
+        if (z != null) {
+            findViewById<View>(R.id.banner).visibility = View.GONE // dirían lo mismo dos veces
+            findViewById<TextView>(R.id.playing).text = liveNames.getOrElse(z.index) { "" }
+            showInfo(R.id.playingInfo, liveIds.getOrNull(z.index)?.let { Guide.now(it) }
+                ?.let { "${it.title}  ·  hasta las ${Guide.hour(it.end)}" } ?: "")
+            return
+        }
+        showSubtitleButton()
+        showEnd(player?.currentPosition ?: return)
+    }
+
+    private fun showEnd(position: Long) {
+        if (zapper != null || item == null) return // en directo pone EN DIRECTO
+        val total = player?.duration ?: return
+        showInfo(R.id.ends, if (total <= 0 || position > total) "" else "Termina a las ${CLOCK.format(Date(System.currentTimeMillis() + total - position))}")
+    }
+
+    /** Con los controles a la vista, los subtítulos suben para que no se pisen. */
+    private fun placeSubtitles() {
         val view = findViewById<PlayerView>(R.id.player)
+        val panel = findViewById<View>(MediaR.id.exo_center_controls)
+        val up = if (view.isControllerFullyVisible || panel.isShown) panel.height - panel.paddingTop else 0
+        view.subtitleView?.translationY = -up.toFloat()
+    }
+
+    private fun showInfo(id: Int, text: String) = findViewById<TextView>(id).run {
+        this.text = text
+        visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
+    }
+
+    /** El botón de subtítulos, solo si la película los trae. */
+    private fun showSubtitleButton() {
         val button = findViewById<Button>(R.id.subtitles)
         val options = Subtitles.options(player?.currentTracks ?: Tracks.EMPTY)
         button.text = "Subtítulos: ${options.firstOrNull { it.isOn }?.name ?: "no"}"
-        val visible = view.isControllerFullyVisible && options.isNotEmpty()
-        if (!visible && button.isFocused) view.requestFocus()
-        button.visibility = if (visible) View.VISIBLE else View.GONE
+        if (options.isEmpty() && button.isFocused) findViewById<View>(MediaR.id.exo_play_pause).requestFocus()
+        button.visibility = if (options.isEmpty()) View.GONE else View.VISIBLE
     }
 
     /** Cada pulsación pasa a los siguientes; tras los últimos, se quitan. */
@@ -352,10 +464,31 @@ class PlayerActivity : Screen() {
         if (next == null) Subtitles.turnOff(p) else Subtitles.turnOn(p, next)
     }
 
-    private fun showName(text: CharSequence, keep: Boolean = false) {
-        val tv = findViewById<TextView>(R.id.channelName)
-        tv.text = text
-        tv.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
+    private fun showMessage(text: String, keep: Boolean = false) {
+        findViewById<TextView>(R.id.channelName).text = text
+        findViewById<View>(R.id.onAir).visibility = View.GONE
+        showBanner(text.isNotEmpty(), keep)
+    }
+
+    /** El rótulo del canal: cómo se llama, qué echan, cuánto lleva y qué viene después. */
+    private fun showChannel(name: String, id: String?) {
+        findViewById<TextView>(R.id.channelName).text = name
+        val now = id?.let { Guide.now(it) }
+        findViewById<View>(R.id.onAir).visibility = if (now == null) View.GONE else View.VISIBLE
+        if (now != null) {
+            findViewById<TextView>(R.id.programme).text = now.title
+            findViewById<TextView>(R.id.from).text = Guide.hour(now.start)
+            findViewById<TextView>(R.id.to).text = Guide.hour(now.end)
+            findViewById<ProgressBar>(R.id.progress).progress = now.progress()
+            showInfo(R.id.next, Guide.next(id)?.let { "Después: ${it.title}" } ?: "")
+        }
+        showBanner(true, keep = false)
+    }
+
+    private fun showBanner(visible: Boolean, keep: Boolean) {
+        val banner = findViewById<View>(R.id.banner)
+        if (visible) findViewById<PlayerView>(R.id.player).hideController() // van en el mismo sitio
+        banner.visibility = if (visible) View.VISIBLE else View.GONE
         handler.removeCallbacks(hideName)
         if (!keep) handler.postDelayed(hideName, 4000)
     }
@@ -376,6 +509,7 @@ class PlayerActivity : Screen() {
             override fun run() {
                 if (player == null) return
                 if (player?.isPlaying == true) movieRetries = 0
+                player?.let { showEnd(it.currentPosition) } // en pausa, cada vez acaba más tarde
                 reportProgress()
                 handler.postDelayed(this, 10_000)
             }
@@ -406,15 +540,23 @@ class PlayerActivity : Screen() {
             KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> -1
             else -> 0
         }
-        if (findViewById<View>(R.id.subtitles).isFocused) {
-            val view = findViewById<PlayerView>(R.id.player)
-            view.showController() // que no se escondan mientras se está eligiendo
-            if (view.dispatchMediaKeyEvent(event)) return true
-        }
-        if (zapper == null || step == 0) return super.dispatchKeyEvent(event)
+        if (zapper == null) return seekKey(event) || super.dispatchKeyEvent(event)
+        if (step == 0) return super.dispatchKeyEvent(event)
         // Una pulsación, un canal: la tecla mantenida se repite sola y pasaría varios de golpe
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) zap(step)
         return true
+    }
+
+    /** En una película, izquierda y derecha avanzan ya con la primera pulsación, sin sacar antes los controles. */
+    private fun seekKey(event: KeyEvent): Boolean {
+        val view = findViewById<PlayerView>(R.id.player)
+        if (event.keyCode != KeyEvent.KEYCODE_DPAD_LEFT && event.keyCode != KeyEvent.KEYCODE_DPAD_RIGHT) return false
+        if (!view.useController || view.isControllerFullyVisible) return false
+        if (event.action != KeyEvent.ACTION_DOWN) return true
+        view.showController()
+        val bar = findViewById<View>(MediaR.id.exo_progress)
+        bar.requestFocus()
+        return bar.dispatchKeyEvent(event)
     }
 
     override fun onStart() {
@@ -483,6 +625,8 @@ class PlayerActivity : Screen() {
 
     override fun onDestroy() {
         reportStopped()
+        watch.pause(now)
+        if (watch.any) Reports.watched(if (item == null) "live" else "movie", watch)
         handler.removeCallbacksAndMessages(null)
         player?.release()
         player = null
@@ -492,5 +636,9 @@ class PlayerActivity : Screen() {
     private companion object {
         const val USER_AGENT = "AliosaTV/1.0"
         const val LIVE_TIMEOUT_MS = 15_000L
+        const val SEEK_MS = 10_000L
+        const val SEEK_QUIET_MS = 3000L // cargar justo después de avanzar no es un corte
+        const val DAMAGED = "Este vídeo no se puede leer: parece dañado o a medio descargar. Pulsa Atrás para elegir otro."
+        val CLOCK = SimpleDateFormat("H:mm", Locale("es"))
     }
 }

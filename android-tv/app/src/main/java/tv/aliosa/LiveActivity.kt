@@ -2,8 +2,11 @@ package tv.aliosa
 
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.view.View
+import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.CancellationException
@@ -22,20 +25,22 @@ class LiveActivity : Screen() {
     private var focused: Channel? = null
     private var opened = false
     private var loadedAt = 0L
+    private val clock = Handler(Looper.getMainLooper())
+
+    /** Con la lista delante, el programa y su raya se ponen al día solos. */
+    private val minute = object : Runnable {
+        override fun run() {
+            focused?.let { showProgramme(it) }
+            clock.postDelayed(this, 60_000)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_rows)
+        setContentView(R.layout.activity_live)
         opened = savedInstanceState != null
-        findViewById<View>(R.id.hero).visibility = View.GONE
         // Alto fijo: así la lista no salta cuando un canal no tiene programación
-        findViewById<View>(R.id.header).layoutParams.apply {
-            width = (860 * resources.displayMetrics.density).toInt()
-            height = textDp(134)
-        }
-        findViewById<TextView>(R.id.title).apply { text = "TV"; maxLines = 1 }
-        findViewById<TextView>(R.id.meta).maxLines = 1
-        findViewById<TextView>(R.id.overview).maxLines = 1
+        findViewById<View>(R.id.header).layoutParams.height = textDp(152)
         val list = findViewById<RecyclerView>(R.id.rows)
         list.layoutManager = RowsLayoutManager(this)
         list.isFocusable = false
@@ -44,6 +49,7 @@ class LiveActivity : Screen() {
     /** Se carga al entrar; si falla, se insiste mientras la pantalla esté delante. */
     override fun onResume() {
         super.onResume()
+        clock.postDelayed(minute, 60_000)
         // La app puede quedarse abierta días con la tele en reposo: la lista se renueva
         if (rows.isNotEmpty() && SystemClock.elapsedRealtime() - loadedAt > RELOAD_MS) rows = emptyList()
         if (rows.isNotEmpty()) {
@@ -55,7 +61,6 @@ class LiveActivity : Screen() {
         }
         if (loadJob?.isActive == true) return
         val status = findViewById<TextView>(R.id.status)
-        status.text = "Cargando canales…"
         loadJob = CoroutineScope(Dispatchers.Main).launch {
             while (rows.isEmpty()) {
                 try {
@@ -64,6 +69,7 @@ class LiveActivity : Screen() {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    findViewById<View>(R.id.loading).visibility = View.GONE
                     // Recién encendida, la tele puede tardar en tener conexión: se sigue probando
                     status.text = "No se pudo cargar la lista de canales. Revisa la conexión a internet. " +
                         "Sigo intentándolo… (${e.message})"
@@ -71,12 +77,18 @@ class LiveActivity : Screen() {
                 }
             }
             status.visibility = View.GONE
+            findViewById<View>(R.id.loading).visibility = View.GONE
             show()
             if (!opened) lastSpot()?.let { play(it) }
             opened = true
             Guide.load()
             focused?.let { showProgramme(it) }
         }
+    }
+
+    override fun onPause() {
+        clock.removeCallbacksAndMessages(null)
+        super.onPause()
     }
 
     override fun onStop() {
@@ -125,10 +137,13 @@ class LiveActivity : Screen() {
         val now = Guide.now(ch.guide)
         val next = Guide.next(ch.guide)
         findViewById<TextView>(R.id.title).text = Live.label(ch)
-        findViewById<TextView>(R.id.meta).text =
-            now?.let { "Ahora: ${it.title}  ·  hasta las ${Guide.hour(it.end)}" } ?: ""
-        findViewById<TextView>(R.id.overview).text =
-            next?.let { "A las ${Guide.hour(it.start)}: ${it.title}" } ?: ""
+        findViewById<TextView>(R.id.meta).text = now?.title ?: ""
+        findViewById<View>(R.id.onAir).visibility = if (now == null) View.INVISIBLE else View.VISIBLE
+        findViewById<TextView>(R.id.overview).text = next?.let { "Después: ${it.title}" } ?: ""
+        if (now == null) return
+        findViewById<TextView>(R.id.from).text = Guide.hour(now.start)
+        findViewById<TextView>(R.id.to).text = Guide.hour(now.end)
+        findViewById<ProgressBar>(R.id.progress).progress = now.progress()
     }
 
     private fun play(spot: Spot) {

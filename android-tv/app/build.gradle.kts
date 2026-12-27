@@ -16,8 +16,8 @@ android {
         applicationId = "tv.aliosa"
         minSdk = 23
         targetSdk = 34
-        versionCode = 27
-        versionName = "3.9"
+        versionCode = 31
+        versionName = "4.0"
     }
 
     if (signingFile.exists()) {

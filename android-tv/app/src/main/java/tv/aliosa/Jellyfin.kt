@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.os.Bundle
 import android.util.LruCache
 import android.widget.ImageView
 import kotlinx.coroutines.CoroutineScope
@@ -23,6 +24,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.math.abs
 import java.security.MessageDigest
+import java.util.Locale
 import java.util.UUID
 
 object Prefs {
@@ -59,10 +61,29 @@ object Prefs {
     var lastCamera: Int
         get() = sp(App.ctx).getInt("lastCamera", 0)
         set(v) = sp(App.ctx).edit().putInt("lastCamera", v).apply()
-    /** Se enseñan las películas del disco USB. Se activa en «Servidor y cuenta». */
+    /** Se enseñan las películas del disco USB. Se activa en «Ajustes». */
     var disk: Boolean
         get() = sp(App.ctx).getBoolean("disk", false)
         set(v) = sp(App.ctx).edit().putBoolean("disk", v).apply()
+    /** Si ha aceptado compartir datos técnicos (Reports), y si hay que preguntárselo al llegar al inicio. */
+    var share: Boolean
+        get() = sp(App.ctx).getBoolean("share2", false)
+        set(v) = sp(App.ctx).edit().putBoolean("share2", v).remove("share").apply()
+    /** Aceptó la lista de la 3.10, que era más corta: hay que volver a preguntar. */
+    val sharedBefore: Boolean get() = sp(App.ctx).getBoolean("share", false)
+    var askShare: Boolean
+        get() = sp(App.ctx).getBoolean("askShare", false)
+        set(v) = sp(App.ctx).edit().putBoolean("askShare", v).apply()
+    var lastExit: Long
+        get() = sp(App.ctx).getLong("lastExit", 0)
+        set(v) = sp(App.ctx).edit().putLong("lastExit", v).apply()
+    /** Si el servidor es el que recibe esos datos, y lo último que se le mandó. */
+    var reportsHere: Boolean
+        get() = sp(App.ctx).getBoolean("reportsHere", false)
+        set(v) = sp(App.ctx).edit().putBoolean("reportsHere", v).apply()
+    var reportsSent: Int
+        get() = sp(App.ctx).getInt("reportsSent", 0)
+        set(v) = sp(App.ctx).edit().putInt("reportsSent", v).apply()
     /** De lo que hay en el disco no lleva la cuenta ningún servidor: cuándo se vio y si se terminó. */
     fun diskTime(itemId: String): Long = sp(App.ctx).getLong("when_$itemId", 0)
     fun diskSeen(itemId: String): Boolean = sp(App.ctx).getBoolean("seen_$itemId", false)
@@ -70,6 +91,10 @@ object Prefs {
         putLong("when_$itemId", now)
         if (finished) putBoolean("seen_$itemId", true)
     }.apply()
+    /** Se eligió empezar sin películas, solo con la tele. */
+    var onlyTv: Boolean
+        get() = sp(App.ctx).getBoolean("onlyTv", false)
+        set(v) = sp(App.ctx).edit().putBoolean("onlyTv", v).apply()
     var bigText: Boolean
         get() = sp(App.ctx).getBoolean("bigText", false)
         set(v) = sp(App.ctx).edit().putBoolean("bigText", v).apply()
@@ -105,35 +130,83 @@ data class Item(
     val runtimeTicks: Long,
     val playedPercentage: Double?,
     val seriesId: String? = null,
-    val played: Boolean = false
+    val played: Boolean = false,
+    val genres: List<String> = emptyList(),
+    val rating: String? = null, // para qué edad: «12», «TP»
+    val score: Double = 0.0, // nota del público, de 0 a 10; 0, sin nota
+    val added: String? = null, // cuándo se añadió
+    // Esto solo se sabe al pedir la película suelta
+    val quality: String? = null, // «4K HDR»
+    val languages: String? = null, // «Audio en español e inglés  ·  Subtítulos en español»
+    // Dónde están sus imágenes en el servidor. Llevan una marca que cambia con la imagen, y así no se queda la vieja
+    val poster: String? = null,
+    val backdrop: String? = null,
+    val logo: String? = null,
+    val still: String? = null
 ) {
+    /** El nombre en grande: de un episodio, el de su serie. */
+    val title get() = seriesName ?: name
+
+    /** Cuánto falta, si está empezada. */
+    val left: String?
+        get() {
+            val minutes = (runtimeTicks - positionTicks) / 10_000_000 / 60
+            return when {
+                positionTicks <= 0 || runtimeTicks <= 0 || minutes < 0 -> null
+                minutes < 1 -> "Queda menos de un minuto"
+                minutes == 1L -> "Queda 1 min"
+                else -> "Quedan ${duration(minutes)}"
+            }
+        }
+
+
     val progressPercent: Int
         get() = when {
             playedPercentage != null -> playedPercentage.toInt().coerceIn(0, 100)
             runtimeTicks > 0 && positionTicks > 0 -> (positionTicks * 100 / runtimeTicks).toInt().coerceIn(0, 100)
             else -> 0
         }
+    /** Lo que dura. */
+    val length: String? get() = (runtimeTicks / 10_000_000 / 60).takeIf { it > 0 }?.let { duration(it) }
     /** Una línea para la ficha: episodio, año, duración. */
     val details: String
         get() {
-            val minutes = runtimeTicks / 10_000_000 / 60
             return listOfNotNull(
                 parentIndexNumber?.let { s -> indexNumber?.let { e -> "T$s E$e" } },
                 name.takeIf { seriesName != null },
                 year?.toString(),
-                when {
-                    minutes <= 0 -> null
-                    minutes < 60 -> "$minutes min"
-                    else -> "${minutes / 60} h ${minutes % 60} min"
-                }
+                length
             ).joinToString("  ·  ")
         }
-    val subtitle: String
-        get() = listOfNotNull(
-            seriesName,
-            parentIndexNumber?.let { s -> indexNumber?.let { e -> "T${s} E$e" } },
-            year?.toString()
-        ).joinToString(" · ")
+
+    fun toBundle() = Bundle().apply {
+        putString("id", id); putString("name", name); putString("type", type)
+        putInt("year", year ?: -1); putString("overview", overview); putString("seriesName", seriesName)
+        putInt("index", indexNumber ?: -1); putInt("parentIndex", parentIndexNumber ?: -1)
+        putLong("pos", positionTicks); putLong("runtime", runtimeTicks); putString("seriesId", seriesId)
+        putStringArrayList("genres", ArrayList(genres)); putString("rating", rating); putDouble("score", score)
+        putString("poster", poster); putString("backdrop", backdrop); putString("logo", logo); putString("still", still)
+    }
+
+    companion object {
+        fun from(b: Bundle) = Item(
+            id = b.getString("id")!!, name = b.getString("name") ?: "", type = b.getString("type") ?: "",
+            year = b.getInt("year", -1).takeIf { it > 0 },
+            overview = b.getString("overview"), seriesName = b.getString("seriesName"),
+            indexNumber = b.getInt("index", -1).takeIf { it >= 0 },
+            parentIndexNumber = b.getInt("parentIndex", -1).takeIf { it >= 0 },
+            positionTicks = b.getLong("pos"), runtimeTicks = b.getLong("runtime"),
+            playedPercentage = null, seriesId = b.getString("seriesId"),
+            genres = b.getStringArrayList("genres").orEmpty(), rating = b.getString("rating"), score = b.getDouble("score"),
+            poster = b.getString("poster"), backdrop = b.getString("backdrop"), logo = b.getString("logo"), still = b.getString("still")
+        )
+
+        private fun duration(minutes: Long) = when {
+            minutes < 60 -> "$minutes min"
+            minutes % 60 == 0L -> "${minutes / 60} h"
+            else -> "${minutes / 60} h ${minutes % 60} min"
+        }
+    }
 }
 
 object Jellyfin {
@@ -174,12 +247,30 @@ object Jellyfin {
         return text
     }
 
+    fun get(path: String): String = request("GET", path)
+
+    /** Deja un texto en la carpeta de registros del servidor. */
+    fun sendLog(text: String) {
+        val conn = URL(Prefs.server + "/ClientLog/Document").openConnection() as HttpURLConnection
+        conn.requestMethod = "POST"
+        conn.connectTimeout = 10_000
+        conn.readTimeout = 20_000
+        conn.doOutput = true
+        conn.setRequestProperty("Authorization", authHeader())
+        conn.setRequestProperty("Content-Type", "text/plain")
+        conn.outputStream.use { it.write(text.toByteArray()) }
+        val code = conn.responseCode
+        conn.disconnect()
+        if (code !in 200..299) throw IOException("HTTP $code")
+    }
+
     suspend fun login(server: String, user: String, pass: String) = withContext(Dispatchers.IO) {
         val address = normalize(server)
         val body = JSONObject().put("Username", user).put("Pw", pass)
         val res = JSONObject(request("POST", "/Users/AuthenticateByName", body, address, null))
         // Solo se cambia lo guardado cuando ha ido bien: un error al teclear no cierra la sesión
         Prefs.server = address
+        Prefs.reportsHere = false // hasta comprobarlo otra vez (Reports.connect)
         Prefs.token = res.getString("AccessToken")
         Prefs.userId = res.getJSONObject("User").getString("Id")
         Prefs.user = user
@@ -199,8 +290,14 @@ object Jellyfin {
         val o = arr.getJSONObject(i)
         val ud = o.optJSONObject("UserData")
         val position = ud?.optLong("PlaybackPositionTicks", 0) ?: 0
+        val id = o.getString("Id")
+        val own = o.optJSONObject("ImageTags")
+        fun text(name: String) = o.optString(name).ifEmpty { null }
+        fun image(owner: String?, kind: String, tag: String?) =
+            if (owner.isNullOrEmpty() || tag.isNullOrEmpty()) null else "/Items/$owner/Images/$kind?tag=$tag"
+        fun first(name: String) = o.optJSONArray(name)?.optString(0)
         Item(
-            id = o.getString("Id"),
+            id = id,
             name = cleanName(o.optString("Name", "Sin título")),
             type = o.optString("Type", ""),
             year = if (o.has("ProductionYear")) o.optInt("ProductionYear") else null,
@@ -210,12 +307,47 @@ object Jellyfin {
             parentIndexNumber = if (o.has("ParentIndexNumber")) o.optInt("ParentIndexNumber") else null,
             // Si el servidor ha perdido el minuto, vale el que se apuntó en la tele
             // (en lo ya visto no: se terminó, quizá en otro aparato)
-            positionTicks = if (position > 0 || ud?.optBoolean("Played") == true) position else Prefs.position(o.getString("Id")),
+            positionTicks = if (position > 0 || ud?.optBoolean("Played") == true) position else Prefs.position(id),
             runtimeTicks = o.optLong("RunTimeTicks", 0),
             playedPercentage = ud?.let { if (position > 0 && it.has("PlayedPercentage")) it.optDouble("PlayedPercentage") else null },
             seriesId = o.optString("SeriesId").ifEmpty { null },
-            played = ud?.optBoolean("Played") ?: false
+            played = ud?.optBoolean("Played") ?: false,
+            genres = o.optJSONArray("Genres")?.let { g -> (0 until g.length()).map { g.getString(it) } }.orEmpty(),
+            rating = text("OfficialRating"),
+            score = o.optDouble("CommunityRating", 0.0),
+            added = text("DateCreated"),
+            quality = quality(o.optJSONArray("MediaStreams")),
+            languages = languages(o.optJSONArray("MediaStreams")),
+            // De un episodio, las de su serie
+            poster = image(text("SeriesId"), "Primary", text("SeriesPrimaryImageTag")) ?: image(id, "Primary", own?.optString("Primary")),
+            backdrop = image(id, "Backdrop", first("BackdropImageTags"))
+                ?: image(text("ParentBackdropItemId"), "Backdrop", first("ParentBackdropImageTags")),
+            logo = image(id, "Logo", own?.optString("Logo")) ?: image(text("ParentLogoItemId"), "Logo", text("ParentLogoImageTag")),
+            still = image(id, "Primary", own?.optString("Primary")).takeIf { o.optString("Type") == "Episode" }
         )
+    }
+
+    /** «4K HDR», «HD» o nada, según la pista de vídeo. */
+    private fun quality(streams: JSONArray?): String? {
+        val video = (0 until (streams?.length() ?: 0)).map { streams!!.getJSONObject(it) }
+            .firstOrNull { it.optString("Type") == "Video" } ?: return null
+        val size = when {
+            video.optInt("Width") >= 3000 -> "4K"
+            video.optInt("Width") >= 1200 -> "HD"
+            else -> null
+        }
+        return listOfNotNull(size, "HDR".takeIf { video.optString("VideoRange") == "HDR" }).joinToString(" ").ifEmpty { null }
+    }
+
+    /** En qué idiomas se puede oír y leer. Los que el archivo no dice no se inventan. */
+    private fun languages(streams: JSONArray?): String? {
+        val all = (0 until (streams?.length() ?: 0)).map { streams!!.getJSONObject(it) }
+        fun names(type: String) = all.filter { it.optString("Type") == type }.map { it.optString("Language") }
+            .filter { it.isNotEmpty() && it != "und" }
+            .map { Locale.forLanguageTag(it).getDisplayLanguage(Locale("es")).lowercase() }.distinct()
+            .sortedBy { listOf("español", "inglés").indexOf(it).let { i -> if (i < 0) 9 else i } }.take(3)
+        return listOf("Audio" to names("Audio"), "Subtítulos" to names("Subtitle")).filter { it.second.isNotEmpty() }
+            .joinToString("  ·  ") { (what, which) -> "$what: ${which.joinToString(", ")}" }.ifEmpty { null }
     }
 
     suspend fun item(itemId: String): Item = withContext(Dispatchers.IO) {
@@ -234,7 +366,7 @@ object Jellyfin {
     suspend fun items(includeTypes: String): List<Item> = withContext(Dispatchers.IO) {
         awaitStopReport()
         val uid = Prefs.userId ?: throw RuntimeException("Sin sesión")
-        val q = "IncludeItemTypes=$includeTypes&Recursive=true&Fields=Overview,ProductionYear" +
+        val q = "IncludeItemTypes=$includeTypes&Recursive=true&Fields=$FIELDS" +
             "&SortBy=SortName&SortOrder=Ascending"
         val res = JSONObject(request("GET", "/Users/$uid/Items?$q"))
         parseItems(res.optJSONArray("Items") ?: JSONArray())
@@ -253,7 +385,7 @@ object Jellyfin {
         awaitStopReport()
         val uid = Prefs.userId ?: throw RuntimeException("Sin sesión")
         val res = JSONObject(
-            request("GET", "/Users/$uid/Items/Resume?Limit=30&Fields=Overview,ProductionYear&MediaTypes=Video")
+            request("GET", "/Users/$uid/Items/Resume?Limit=30&Fields=$FIELDS&MediaTypes=Video")
         )
         parseItems(res.optJSONArray("Items") ?: JSONArray())
     }
@@ -265,11 +397,21 @@ object Jellyfin {
         parseItems(res.optJSONArray("Items") ?: JSONArray())
     }
 
-    fun imageUrl(itemId: String, maxHeight: Int = 450): String =
-        "${Prefs.server}/Items/$itemId/Images/Primary?maxHeight=$maxHeight"
+    private const val FIELDS = "Overview,Genres,DateCreated"
 
-    fun backdropUrl(itemId: String): String =
-        "${Prefs.server}/Items/$itemId/Images/Backdrop?maxWidth=960&quality=80"
+    private fun sized(path: String, size: String) = Prefs.server + path + (if ("?" in path) "&" else "?") + size
+
+    fun posterUrl(item: Item): String =
+        sized(item.poster ?: "/Items/${item.seriesId ?: item.id}/Images/Primary", "maxHeight=450")
+
+    fun backdropUrl(item: Item, width: Int = 1280): String =
+        sized(item.backdrop ?: "/Items/${item.seriesId ?: item.id}/Images/Backdrop", "maxWidth=$width&quality=85")
+
+    /** Apaisada, para «Continuar viendo» y la lista de episodios: el fotograma del episodio o el fondo de la película. */
+    fun wideUrl(item: Item): String = item.still?.let { sized(it, "maxWidth=480&quality=85") } ?: backdropUrl(item, 480)
+
+    /** El título dibujado, como en el cartel. No todas lo tienen. */
+    fun logoUrl(item: Item): String? = item.logo?.let { sized(it, "maxWidth=600") }
 
     /**
      * Devuelve la URL reproducible (directa o transcodificada HLS) para un ítem. Hay que pedirla con `authHeader`.
@@ -351,7 +493,7 @@ object Jellyfin {
 
     /** El fallo, dicho de forma que se sepa qué hacer. */
     fun explain(e: Exception): String =
-        if (e.message == "HTTP 401") "La sesión ha caducado. Vuelve al inicio y entra otra vez en «Servidor y cuenta»."
+        if (e.message == "HTTP 401") "La sesión ha caducado. Vuelve al inicio y entra otra vez en «Ajustes»."
         else "No se pudo conectar con el PC. Revisa que esté encendido y en la misma red. (${e.message})"
 }
 
@@ -369,7 +511,7 @@ object Images {
      *  Con `keepOld`, la imagen anterior sigue puesta hasta que llega la nueva. */
     fun load(
         url: String?, view: ImageView, maxPx: Int = 480,
-        keepOld: Boolean = false, onReady: (Bitmap) -> Unit = {}
+        keepOld: Boolean = false, onFail: () -> Unit = {}, onReady: (Bitmap) -> Unit = {}
     ) {
         view.tag = url
         val ready = url?.let { cache.get(it) }
@@ -377,6 +519,7 @@ object Images {
         view.alpha = 1f
         if (ready != null || url == null || !keepOld) view.setImageBitmap(ready)
         ready?.let(onReady)
+        if (url == null || url in broken) onFail()
         if (url == null || ready != null || url in broken) return
         scope.launch {
             val bmp = slots.withPermit {
@@ -384,7 +527,10 @@ object Images {
                 cache.get(url) ?: withContext(Dispatchers.IO) { fetch(url, maxPx) }
             }
             if (bmp == null) {
-                if (view.tag == url) view.setImageBitmap(null)
+                if (view.tag == url) {
+                    view.setImageBitmap(null)
+                    onFail()
+                }
                 return@launch
             }
             cache.put(url, bmp)
@@ -469,6 +615,9 @@ object Images {
         part.renameTo(file)
         return fresh
     }
+
+    /** Suelta imágenes de la memoria; las que hagan falta se vuelven a leer del almacenamiento. */
+    fun trimMemory(all: Boolean) = cache.trimToSize(if (all) 0 else cache.maxSize() / 4)
 
     /** Borra lo más antiguo si lo guardado pasa de 60 MB. */
     fun trimDisk() {

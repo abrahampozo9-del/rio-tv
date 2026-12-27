@@ -28,6 +28,8 @@ class MoviePlayer(hidden: Boolean) {
     val player: ExoPlayer = ExoPlayer.Builder(App.ctx, renderers)
         .setMediaSourceFactory(LiveSources(DefaultDataSource.Factory(App.ctx, dataSource)).also { it.setLoadErrorHandlingPolicy(Patient { started }) })
         .setLoadControl(cushion)
+        .setSeekBackIncrementMs(10_000)
+        .setSeekForwardIncrementMs(10_000)
         .build()
         .also { Subtitles.turnOff(it) }
 

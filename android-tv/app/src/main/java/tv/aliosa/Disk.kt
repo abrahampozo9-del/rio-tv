@@ -39,6 +39,8 @@ object Disk {
         get() = App.ctx.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
     data class Library(val resume: List<Item>, val movies: List<Item>, val series: List<Item>, private val images: Map<String, String>) {
+        val videos get() = images.keys.count { it.startsWith(VIDEO) }
+
         fun image(item: Item): String? = images[item.seriesId ?: item.id]
     }
 
@@ -141,21 +143,29 @@ object Disk {
             !Regex("(?i)(^|[^a-z])sample([^a-z]|$)").containsMatchIn(parts.last())
     }
 
-    /** Por qué no sale nada, dicho de forma que se sepa qué hacer. */
-    fun explain(): String {
-        if (!allowed) return "RIO TV no tiene permiso para leer el disco. Dáselo en «Servidor y cuenta»."
+    enum class State { NO_PERMISSION, MOUNTED, CHECKING, UNREADABLE, MISSING }
+
+    fun state(): State {
+        if (!allowed) return State.NO_PERMISSION
         val states = if (Build.VERSION.SDK_INT >= 24) {
             App.ctx.getSystemService(StorageManager::class.java).storageVolumes.filter { !it.isPrimary }.map { it.state }
         } else emptyList()
         return when {
-            states.any { it == Environment.MEDIA_MOUNTED || it == Environment.MEDIA_MOUNTED_READ_ONLY } ->
-                "Todavía no hay películas del disco. Si lo acabas de enchufar, espera un momento: irán saliendo solas."
-            states.any { it == Environment.MEDIA_CHECKING } -> "Abriendo el disco…"
-            states.any { it == Environment.MEDIA_UNMOUNTABLE || it == Environment.MEDIA_NOFS } || plugged() ->
-                "El disco está enchufado, pero este aparato no puede leerlo. Tiene que estar en formato exFAT (se cambia en un " +
-                    "PC y borra lo que haya)."
-            else -> "No se ve ningún disco. Enchúfalo al USB; si ya lo está, puede que no le llegue corriente suficiente."
+            states.any { it == Environment.MEDIA_MOUNTED || it == Environment.MEDIA_MOUNTED_READ_ONLY } -> State.MOUNTED
+            states.any { it == Environment.MEDIA_CHECKING } -> State.CHECKING
+            states.any { it == Environment.MEDIA_UNMOUNTABLE || it == Environment.MEDIA_NOFS } || plugged() -> State.UNREADABLE
+            else -> State.MISSING
         }
+    }
+
+    /** Por qué no sale nada, dicho de forma que se sepa qué hacer. */
+    fun explain(): String = when (state()) {
+        State.NO_PERMISSION -> "RIO TV no tiene permiso para leer el disco. Dáselo en «Ajustes»."
+        State.MOUNTED -> "Todavía no hay películas del disco. Si lo acabas de enchufar, espera un momento: irán saliendo solas."
+        State.CHECKING -> "Abriendo el disco…"
+        State.UNREADABLE -> "El disco está enchufado, pero este aparato no puede leerlo. Tiene que estar en formato exFAT (se " +
+            "cambia en un PC y borra lo que haya)."
+        State.MISSING -> "No se ve ningún disco. Enchúfalo al USB; si ya lo está, puede que no le llegue corriente suficiente."
     }
 
     private fun plugged(): Boolean {

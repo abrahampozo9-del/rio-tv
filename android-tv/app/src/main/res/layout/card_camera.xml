@@ -11,11 +11,11 @@
     <!-- Tapa el vídeo mientras no hay imagen -->
     <FrameLayout android:id="@+id/cameraCover" android:layout_width="match_parent" android:layout_height="match_parent"
         android:background="@drawable/tile_camara">
-        <ImageView android:layout_width="64dp" android:layout_height="64dp" android:layout_gravity="center"
+        <ImageView android:layout_width="56dp" android:layout_height="56dp" android:layout_gravity="center"
             android:contentDescription="@null" android:src="@drawable/ic_camara" />
     </FrameLayout>
     <TextView android:id="@+id/cameraName" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_gravity="bottom" android:background="@drawable/scrim_text" android:ellipsize="end"
         android:maxLines="2" android:paddingStart="24dp" android:paddingEnd="24dp" android:paddingTop="28dp"
-        android:paddingBottom="18dp" android:textSize="30sp" android:textStyle="bold" android:textColor="@color/texto" />
+        android:paddingBottom="18dp" android:textSize="26sp" style="@style/Titulo" />
 </FrameLayout>

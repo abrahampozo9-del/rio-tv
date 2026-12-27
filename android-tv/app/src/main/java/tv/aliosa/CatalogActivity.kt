@@ -4,8 +4,8 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.View
-import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.CancellationException
@@ -29,18 +29,22 @@ class CatalogActivity : Screen() {
     private var loadJob: Job? = null
     private var heroJob: Job? = null
     private val handler = Handler(Looper.getMainLooper())
+    private lateinit var heading: Heading
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_rows)
+        setContentView(R.layout.activity_catalog)
         // Alto fijo: así las filas no saltan cuando cambia el texto de arriba
-        findViewById<View>(R.id.header).layoutParams.height = (232 * resources.displayMetrics.density).toInt()
+        findViewById<View>(R.id.header).layoutParams.height = ((if (Prefs.bigText) 272 else 240) * resources.displayMetrics.density).toInt()
         findViewById<RecyclerView>(R.id.rows).apply {
             layoutManager = RowsLayoutManager(context)
             isFocusable = false
         }
-        findViewById<TextView>(R.id.title).text = "CINE SERIES"
-        findViewById<TextView>(R.id.status).text = "Cargando…"
+        heading = Heading(findViewById(R.id.header))
+        heading.text("CINE SERIES")
+        findViewById<View>(R.id.overview).layoutParams.width = (480 * resources.displayMetrics.density).toInt()
+        if (Prefs.bigText) findViewById<TextView>(R.id.overview).maxLines = 2
+        findViewById<TextView>(R.id.languages).maxLines = 1 // aquí la altura es fija
     }
 
     /** Se recarga cada vez que se vuelve, para que «Continuar viendo» esté al día. */
@@ -58,7 +62,16 @@ class CatalogActivity : Screen() {
     /** Falso si no se pudo y conviene probar otra vez. */
     private suspend fun load(): Boolean {
         if (!serverDone) try {
-            server = serverRows()
+            val began = SystemClock.elapsedRealtime()
+            try {
+                server = serverRows()
+                Reports.server(began, server!!.sumOf { it.cards.size })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Reports.server(began, 0, e)
+                throw e
+            }
             serverDone = true
             problem = null
         } catch (e: CancellationException) {
@@ -71,7 +84,10 @@ class CatalogActivity : Screen() {
         // Si ya había algo en pantalla, se deja como estaba
         val failed = problem
         if (failed != null && server == null && disk.isEmpty()) {
-            if (shown == null) findViewById<TextView>(R.id.status).text = Jellyfin.explain(failed)
+            if (shown == null) {
+                findViewById<View>(R.id.loading).visibility = View.GONE
+                findViewById<TextView>(R.id.status).text = Jellyfin.explain(failed)
+            }
         } else {
             show(server.orEmpty() + disk)
         }
@@ -86,14 +102,17 @@ class CatalogActivity : Screen() {
                 async { Jellyfin.items("Series") }
             ).awaitAll()
         }
+        // Con pocas películas se ven todas de un vistazo y no hace falta
+        val recent = if (movies.size < MANY) emptyList() else movies.sortedByDescending { it.added ?: "" }.take(12)
         return listOf(
-            row("Continuar viendo", resume), row("Películas", movies), row("Series", series)
+            row("Continuar viendo", resume, R.layout.card_wide), row("Añadidas hace poco", recent),
+            row("Películas", movies), row("Series", series)
         ).filter { it.cards.isNotEmpty() }
     }
 
     private suspend fun diskRows(): List<Row> {
         val disk = try {
-            Disk.library()
+            Disk.library().also { Reports.disk(Disk.state().name, it.videos) }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -102,7 +121,7 @@ class CatalogActivity : Screen() {
         fun row(title: String, items: List<Item>) = Row(
             // Con servidor, las filas de los dos no pueden llamarse igual
             if (Prefs.loggedIn) "$title · Disco USB" else title,
-            items.map { Card(it.id, it.seriesName ?: it.name, disk.image(it), it.progressPercent, it) },
+            items.map { Card(it.id, it.title, disk.image(it), it.progressPercent, it) },
             R.layout.card_frame
         )
         return listOf(
@@ -111,9 +130,14 @@ class CatalogActivity : Screen() {
     }
 
     private fun show(rows: List<Row>) {
+        findViewById<View>(R.id.loading).visibility = View.GONE
         val status = findViewById<TextView>(R.id.status)
         status.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
-        status.text = if (Prefs.disk) Disk.explain() else "Aún no hay películas ni series en tu servidor."
+        status.text = when {
+            Prefs.disk -> Disk.explain()
+            Prefs.loggedIn -> "Aún no hay películas ni series en tu servidor."
+            else -> "Todavía no hay de dónde sacar películas. En «Ajustes» puedes conectar el servidor de casa o un disco USB."
+        }
         if (rows == shown) return
         val before = shown
         shown = rows
@@ -130,9 +154,7 @@ class CatalogActivity : Screen() {
     private fun clearHero() {
         handler.removeCallbacksAndMessages(null)
         heroJob?.cancel()
-        findViewById<TextView>(R.id.title).text = "CINE SERIES"
-        findViewById<TextView>(R.id.meta).text = ""
-        findViewById<TextView>(R.id.overview).text = ""
+        heading.text("CINE SERIES")
         Images.load(null, findViewById(R.id.backdrop))
     }
 
@@ -154,10 +176,10 @@ class CatalogActivity : Screen() {
         super.onDestroy()
     }
 
-    private fun row(title: String, items: List<Item>) = Row(title, items.map {
-        // De un episodio se enseña la carátula de su serie
-        Card(it.id, it.seriesName ?: it.name, Jellyfin.imageUrl(it.seriesId ?: it.id), it.progressPercent, it)
-    }, R.layout.card_poster)
+    private fun row(title: String, items: List<Item>, layout: Int = R.layout.card_poster) = Row(title, items.map {
+        val image = if (layout == R.layout.card_wide) Jellyfin.wideUrl(it) else Jellyfin.posterUrl(it)
+        Card(it.id, it.title, image, it.progressPercent, it)
+    }, layout)
 
     /** Vuelve a lo último que se abrió o, si ya no está en su fila, a su hueco. */
     private fun spot(rows: List<Row>, before: List<Row>?): Spot {
@@ -171,15 +193,13 @@ class CatalogActivity : Screen() {
     }
 
     private fun showHero(item: Item) {
-        findViewById<TextView>(R.id.title).text = item.seriesName ?: item.name
-        findViewById<TextView>(R.id.meta).text = item.details
-        findViewById<TextView>(R.id.overview).text = item.overview ?: ""
+        heading.show(item, left = true)
         // Al pasar deprisa por las carátulas no se pide el fondo de cada una
         handler.removeCallbacksAndMessages(null)
         handler.postDelayed({
             heroJob?.cancel()
             heroJob = CoroutineScope(Dispatchers.Main).launch {
-                Images.load(Movies.backdrop(item), findViewById<ImageView>(R.id.backdrop), 960, keepOld = true)
+                Images.load(Movies.backdrop(item), findViewById(R.id.backdrop), 1280, keepOld = true)
             }
         }, 250)
         Ready.soon(item)
@@ -188,6 +208,10 @@ class CatalogActivity : Screen() {
     private fun open(row: Row, card: Card) {
         opened = row.title to card.id
         startActivity(Intent(this, DetailActivity::class.java)
-            .putExtra("item", LibraryActivity.itemToBundle(card.value as Item)))
+            .putExtra("item", (card.value as Item).toBundle()))
+    }
+
+    private companion object {
+        const val MANY = 16
     }
 }

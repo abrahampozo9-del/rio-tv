@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="fondo">#0A0C11</color>
-    <color name="tarjeta">#1D222D</color>
-    <color name="texto">#F5F7FA</color>
-    <color name="texto_suave">#AEB6C2</color>
+    <color name="fondo">#0A0D13</color>
+    <color name="tarjeta">#171C26</color>
+    <color name="tarjeta_alta">#222936</color>
+    <color name="texto">#F4F6FA</color>
+    <color name="texto_medio">#D3D9E2</color>
+    <color name="texto_suave">#A3ADBB</color>
+    <color name="texto_oscuro">#0A0D13</color>
     <color name="acento">#22C3D6</color>
     <color name="aviso">#FF9C8A</color>
+    <color name="linea">#1FFFFFFF</color>
 </resources>

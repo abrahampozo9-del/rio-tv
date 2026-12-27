@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Márgenes de todas las pantallas: algunas teles recortan los bordes -->
+    <dimen name="margen">52dp</dimen>
+    <!-- Los controles de la película aparecen con un fundido, sin deslizarse (media3 usa estas medidas) -->
+    <dimen name="exo_styled_bottom_bar_height">0dp</dimen>
+    <dimen name="exo_styled_progress_bar_height">0dp</dimen>
+</resources>

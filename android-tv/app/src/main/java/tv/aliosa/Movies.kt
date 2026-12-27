@@ -1,5 +1,7 @@
 package tv.aliosa
 
+import kotlinx.coroutines.CancellationException
+
 /** Las películas y series, vengan del servidor (Jellyfin) o de un disco USB (Disk). */
 object Movies {
 
@@ -18,7 +20,19 @@ object Movies {
     suspend fun backdrop(item: Item): String? {
         val id = item.seriesId ?: item.id
         // La marca del final la distingue de la misma imagen en pequeño
-        return if (Disk.owns(id)) Disk.image(id)?.plus("#fondo") else Jellyfin.backdropUrl(id)
+        return if (Disk.owns(id)) Disk.image(id)?.plus("#fondo") else Jellyfin.backdropUrl(item)
+    }
+
+    /** Lo que se dejó a medias más recientemente, del servidor o del disco. */
+    suspend fun started(): Item? {
+        val server = if (Prefs.loggedIn) try {
+            Jellyfin.resume().firstOrNull()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } else null
+        return server ?: if (Prefs.disk) Disk.library().resume.firstOrNull() else null
     }
 
     fun explain(id: String, e: Exception): String =

@@ -165,7 +165,7 @@ class CardAdapter(
         holder.name.text = card.name
         holder.image.setBackgroundColor(Color.TRANSPARENT)
         holder.bigName?.text = card.name
-        holder.bigName?.visibility = View.VISIBLE
+        holder.bigName?.visibility = View.VISIBLE // hasta que llega la imagen
         Images.load(card.image, holder.image) { bmp ->
             holder.bigName?.visibility = View.INVISIBLE
             if (row.layout == R.layout.card_channel) {
@@ -176,7 +176,7 @@ class CardAdapter(
             it.visibility = if (card.progress in 1..99) View.VISIBLE else View.GONE
             it.progress = card.progress
         }
-        zoomOnFocus(v, 1.1f) { onFocus(row, card) }
+        zoomOnFocus(v, if (row.layout == R.layout.card_wide) 1.06f else 1.1f) { onFocus(row, card) }
         v.setOnClickListener { onClick(row, card) }
         if (position == focusPosition) {
             focusPosition = -1

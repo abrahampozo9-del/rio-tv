@@ -1,33 +1,52 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent" android:layout_height="match_parent" android:clipChildren="false"
     android:clipToPadding="false" android:orientation="vertical"
-    android:paddingStart="56dp" android:paddingEnd="56dp" android:paddingTop="44dp" android:paddingBottom="36dp">
-    <ImageView android:layout_width="164dp" android:layout_height="40dp"
-        android:contentDescription="RIO TV" android:src="@drawable/logo" />
-    <Space android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:paddingStart="@dimen/margen" android:paddingEnd="@dimen/margen" android:paddingTop="38dp" android:paddingBottom="40dp">
+    <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="28dp">
+        <ImageView android:layout_width="148dp" android:layout_height="36dp"
+            android:layout_gravity="center_vertical" android:contentDescription="RIO TV" android:src="@drawable/logo" />
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_gravity="end|center_vertical" android:gravity="center_vertical" android:orientation="horizontal">
+            <TextClock android:id="@+id/date" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textColor="@color/texto_suave" android:textSize="17sp" />
+            <TextClock style="@style/Titulo" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="16dp" android:format12Hour="H:mm" android:format24Hour="H:mm" android:textSize="28sp" />
+        </LinearLayout>
+    </FrameLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
         android:baselineAligned="false" android:clipChildren="false" android:orientation="horizontal">
-        <FrameLayout android:id="@+id/tv" android:layout_width="0dp" android:layout_height="210dp"
+        <FrameLayout android:id="@+id/tv" android:layout_width="0dp" android:layout_height="match_parent"
             android:layout_weight="1" android:background="@drawable/tile_tv" android:clipToOutline="true"
             android:focusable="true" android:foreground="@drawable/tile_border">
-            <ImageView android:id="@+id/tvImage" android:layout_width="match_parent" android:layout_height="match_parent"
-                android:contentDescription="@null" android:scaleType="centerCrop" />
+            <ImageView android:id="@+id/tvImage" android:layout_width="124dp" android:layout_height="70dp"
+                android:layout_gravity="top|end" android:layout_margin="20dp" android:background="@drawable/card_bg"
+                android:clipToOutline="true" android:contentDescription="@null" android:paddingStart="16dp"
+                android:paddingEnd="16dp" android:paddingTop="10dp" android:paddingBottom="10dp"
+                android:scaleType="fitCenter" android:visibility="gone" />
             <View android:layout_width="match_parent" android:layout_height="150dp" android:layout_gravity="bottom"
                 android:background="@drawable/scrim_text" />
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_gravity="bottom" android:orientation="vertical" android:padding="24dp">
-                <ImageView android:layout_width="40dp" android:layout_height="40dp"
-                    android:contentDescription="@null" android:src="@drawable/ic_tv" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp" android:text="TV" android:textSize="34sp"
-                    android:textStyle="bold" android:textColor="@color/texto" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="Todos los canales" android:textSize="17sp" android:textColor="#E6FFFFFF" />
+                android:layout_gravity="bottom" android:orientation="vertical" android:paddingStart="24dp"
+                android:paddingEnd="24dp" android:paddingBottom="20dp">
+                <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:gravity="center_vertical" android:orientation="horizontal">
+                    <ImageView android:layout_width="30dp" android:layout_height="30dp"
+                        android:contentDescription="@null" android:src="@drawable/ic_tv" />
+                    <TextView style="@style/Titulo" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp" android:text="TV" android:textSize="30sp" />
+                </LinearLayout>
+                <TextView android:id="@+id/tvInfo" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp" android:ellipsize="end" android:maxLines="1"
+                    android:text="Todos los canales" android:textColor="@color/texto_medio" android:textSize="17sp" />
+                <ProgressBar android:id="@+id/tvProgress" style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent" android:layout_height="4dp" android:layout_marginTop="10dp"
+                    android:max="100" android:progressDrawable="@drawable/progress" android:visibility="gone" />
             </LinearLayout>
         </FrameLayout>
-        <Space android:layout_width="32dp" android:layout_height="1dp" />
-        <FrameLayout android:id="@+id/cine" android:layout_width="0dp" android:layout_height="210dp"
+        <Space android:layout_width="24dp" android:layout_height="1dp" />
+        <FrameLayout android:id="@+id/cine" android:layout_width="0dp" android:layout_height="match_parent"
             android:layout_weight="1" android:background="@drawable/tile_cine" android:clipToOutline="true"
             android:focusable="true" android:foreground="@drawable/tile_border">
             <ImageView android:id="@+id/cineImage" android:layout_width="match_parent" android:layout_height="match_parent"
@@ -35,39 +54,48 @@
             <View android:layout_width="match_parent" android:layout_height="150dp" android:layout_gravity="bottom"
                 android:background="@drawable/scrim_text" />
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_gravity="bottom" android:orientation="vertical" android:padding="24dp">
-                <ImageView android:layout_width="40dp" android:layout_height="40dp"
-                    android:contentDescription="@null" android:src="@drawable/ic_cine" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp" android:text="CINE SERIES" android:textSize="34sp"
-                    android:textStyle="bold" android:textColor="@color/texto" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="Tus películas y series" android:textSize="17sp" android:textColor="#E6FFFFFF" />
+                android:layout_gravity="bottom" android:orientation="vertical" android:paddingStart="24dp"
+                android:paddingEnd="24dp" android:paddingBottom="20dp">
+                <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:gravity="center_vertical" android:orientation="horizontal">
+                    <ImageView android:layout_width="30dp" android:layout_height="30dp"
+                        android:contentDescription="@null" android:src="@drawable/ic_cine" />
+                    <TextView style="@style/Titulo" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp" android:text="CINE SERIES" android:textSize="30sp" />
+                </LinearLayout>
+                <TextView android:id="@+id/cineInfo" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp" android:ellipsize="end" android:maxLines="1"
+                    android:text="Tus películas y series" android:textColor="@color/texto_medio" android:textSize="17sp" />
+                <ProgressBar android:id="@+id/cineProgress" style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent" android:layout_height="4dp" android:layout_marginTop="10dp"
+                    android:max="100" android:progressDrawable="@drawable/progress" android:visibility="gone" />
             </LinearLayout>
         </FrameLayout>
     </LinearLayout>
-    <LinearLayout android:id="@+id/camera" android:nextFocusDown="@+id/settings" android:layout_width="match_parent" android:layout_height="80dp"
-        android:layout_marginTop="20dp" android:background="@drawable/tile_camara" android:focusable="true"
-        android:foreground="@drawable/tile_border" android:gravity="center_vertical" android:orientation="horizontal"
-        android:paddingStart="24dp" android:paddingEnd="24dp">
-        <ImageView android:layout_width="40dp" android:layout_height="40dp"
-            android:contentDescription="@null" android:src="@drawable/ic_camara" />
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginStart="18dp" android:text="CÁMARA" android:textSize="28sp"
-            android:textStyle="bold" android:textColor="@color/texto" />
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginStart="18dp" android:text="Las cámaras de casa" android:textSize="17sp" android:textColor="#E6FFFFFF" />
-    </LinearLayout>
-    <Space android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
-    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal">
-        <TextView android:id="@+id/settings" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:background="@drawable/button_bg" android:focusable="true"
-            android:paddingStart="18dp" android:paddingEnd="18dp" android:paddingTop="8dp" android:paddingBottom="8dp"
-            android:text="Servidor y cuenta" android:textColor="@color/button_text" android:textSize="15sp" />
-        <TextView android:id="@+id/textSize" android:nextFocusRight="@id/textSize" android:nextFocusUp="@id/camera" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
-            android:background="@drawable/button_bg" android:focusable="true"
-            android:paddingStart="18dp" android:paddingEnd="18dp" android:paddingTop="8dp" android:paddingBottom="8dp"
-            android:text="Letra: normal" android:textColor="@color/button_text" android:textSize="15sp" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="92dp" android:layout_marginTop="24dp"
+        android:baselineAligned="false" android:clipChildren="false" android:orientation="horizontal">
+        <LinearLayout android:id="@+id/camera" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="2.1" android:background="@drawable/tile_camara" android:focusable="true"
+            android:foreground="@drawable/tile_border" android:gravity="center_vertical" android:orientation="horizontal"
+            android:paddingStart="24dp" android:paddingEnd="20dp">
+            <ImageView android:layout_width="30dp" android:layout_height="30dp"
+                android:contentDescription="@null" android:src="@drawable/ic_camara" />
+            <TextView style="@style/Titulo" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="14dp" android:maxLines="1" android:text="CÁMARA" android:textSize="24sp" />
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:layout_marginStart="16dp" android:ellipsize="end" android:maxLines="1" android:text="Las cámaras de casa"
+                android:textColor="@color/texto_medio" android:textSize="17sp" />
+        </LinearLayout>
+        <Space android:layout_width="24dp" android:layout_height="1dp" />
+        <LinearLayout android:id="@+id/settings" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:background="@drawable/tile_ajustes" android:focusable="true"
+            android:foreground="@drawable/tile_border" android:gravity="center_vertical" android:orientation="horizontal"
+            android:paddingStart="24dp" android:paddingEnd="20dp">
+            <ImageView android:layout_width="30dp" android:layout_height="30dp"
+                android:contentDescription="@null" android:src="@drawable/ic_ajustes" />
+            <TextView style="@style/Titulo" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="14dp" android:maxLines="1" android:text="AJUSTES" android:textSize="24sp" />
+
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>

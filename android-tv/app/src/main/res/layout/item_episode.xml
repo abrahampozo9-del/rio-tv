@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+    <TextView android:id="@+id/season" style="@style/Titulo" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginStart="4dp" android:layout_marginTop="10dp" android:layout_marginBottom="12dp"
+        android:textSize="19sp" android:visibility="gone" />
+    <LinearLayout android:id="@+id/row" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginBottom="10dp" android:background="@drawable/row_bg" android:focusable="true"
+        android:gravity="center_vertical" android:orientation="horizontal" android:padding="8dp">
+        <FrameLayout android:layout_width="124dp" android:layout_height="70dp"
+            android:background="@drawable/card_bg" android:clipToOutline="true">
+            <TextView android:id="@+id/number" style="@style/Titulo" android:layout_width="match_parent" android:layout_height="match_parent"
+                android:gravity="center" android:textColor="@color/texto_suave" android:textSize="24sp" />
+            <ImageView android:id="@+id/image" android:layout_width="match_parent" android:layout_height="match_parent"
+                android:contentDescription="@null" android:scaleType="centerCrop" />
+            <ProgressBar android:id="@+id/progress" style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent" android:layout_height="4dp" android:layout_gravity="bottom"
+                android:layout_margin="7dp" android:max="100" android:progressDrawable="@drawable/progress"
+                android:visibility="gone" />
+        </FrameLayout>
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_marginStart="16dp" android:layout_marginEnd="10dp" android:layout_weight="1"
+            android:duplicateParentState="true" android:orientation="vertical">
+            <TextView android:id="@+id/name" style="@style/Medio" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:duplicateParentState="true" android:ellipsize="end" android:maxLines="2"
+                android:textColor="@color/button_text" android:textSize="17sp" />
+            <TextView android:id="@+id/sub" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="2dp" android:duplicateParentState="true" android:textColor="@color/row_text_soft"
+                android:textSize="14sp" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

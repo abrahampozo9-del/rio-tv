@@ -14,7 +14,11 @@ import java.util.Locale
 import java.util.TimeZone
 import java.util.zip.GZIPInputStream
 
-data class Programme(val start: Long, val end: Long, val title: String)
+data class Programme(val start: Long, val end: Long, val title: String) {
+    /** Cuánto lleva emitido, en tanto por ciento. */
+    fun progress(now: Long = System.currentTimeMillis()): Int =
+        if (end <= start) 0 else ((now - start) * 100 / (end - start)).toInt().coerceIn(1, 99)
+}
 
 /**
  * Qué están echando. Sale de TDTChannels y, para los canales que ahí faltan, de la guía dobleM.

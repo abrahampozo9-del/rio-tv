@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fondo de todas las pantallas: casi negro, con un poco de luz azul arriba a la izquierda -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><color android:color="@color/fondo" /></item>
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:type="radial" android:centerX="0.1" android:centerY="0" android:gradientRadius="75%p"
+                android:startColor="#FF13263A" android:centerColor="#FF0E1621" android:endColor="@color/fondo" />
+        </shape>
+    </item>
+</layer-list>

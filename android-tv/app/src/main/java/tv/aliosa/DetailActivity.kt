@@ -7,6 +7,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.ImageView
+import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -20,6 +21,7 @@ import kotlinx.coroutines.launch
 class DetailActivity : Screen() {
 
     private lateinit var item: Item
+    private lateinit var heading: Heading
     private var shownEpisodes: List<Item>? = null
     private var openedId: String? = null
     private var loadJob: Job? = null
@@ -29,26 +31,24 @@ class DetailActivity : Screen() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_detail)
-        item = LibraryActivity.itemFromBundle(intent.getBundleExtra("item")!!)
-        findViewById<TextView>(R.id.name).text = item.seriesName ?: item.name
-        findViewById<TextView>(R.id.meta).text = item.details
-        findViewById<TextView>(R.id.overview).text = item.overview ?: ""
-        if (Prefs.bigText) { // para que el botón quepa siempre
-            findViewById<TextView>(R.id.name).maxLines = 2
-            findViewById<TextView>(R.id.overview).maxLines = 4
-        }
+        item = Item.from(intent.getBundleExtra("item")!!)
+        heading = Heading(findViewById(R.id.info))
+        heading.show(item)
+        findViewById<TextView>(R.id.overview).maxLines = if (Prefs.bigText) 4 else 6 // para que los botones quepan siempre
         CoroutineScope(Dispatchers.Main).launch {
-            Images.load(Movies.backdrop(item), findViewById(R.id.backdrop), 960)
+            Images.load(Movies.backdrop(item), findViewById(R.id.backdrop), 1280)
         }
         val play = findViewById<Button>(R.id.play)
         findViewById<RecyclerView>(R.id.episodes).layoutManager = LinearLayoutManager(this)
 
         if (item.type == "Series") {
-            play.visibility = View.GONE
+            findViewById<View>(R.id.buttons).visibility = View.GONE
+            findViewById<View>(R.id.episodes).visibility = View.VISIBLE
         } else {
             showPosition()
             play.setOnClickListener { playItem(item) }
-            play.requestFocus()
+            findViewById<View>(R.id.restart).setOnClickListener { playItem(item.copy(positionTicks = 0, playedPercentage = null)) }
+            focus(play)
             // La dirección del tráiler la guarda el servidor: las del disco no tienen
             if (!Disk.owns(item.id)) trailer = Trailer(findViewById(R.id.trailer))
         }
@@ -64,6 +64,7 @@ class DetailActivity : Screen() {
                     showEpisodes(Movies.episodes(item.id))
                 } else {
                     item = Movies.item(item.id)
+                    heading.show(item) // ahora también se sabe la calidad de la imagen
                     showPosition()
                     Ready.soon(item)
                 }
@@ -72,7 +73,7 @@ class DetailActivity : Screen() {
             } catch (e: Exception) {
                 // Una película se puede intentar ver igual; una serie sin episodios no dice nada
                 if (item.type == "Series" && shownEpisodes == null) {
-                    findViewById<TextView>(R.id.overview).text = Movies.explain(item.id, e)
+                    heading.overview(Movies.explain(item.id, e))
                 }
             }
         }
@@ -112,9 +113,15 @@ class DetailActivity : Screen() {
     }
 
     private fun showPosition() {
-        val min = item.positionTicks / 10_000_000 / 60
-        findViewById<Button>(R.id.play).text =
-            if (item.positionTicks > 0) "▶  Continuar (min $min)" else "▶  Reproducir"
+        val started = item.positionTicks > 0
+        findViewById<Button>(R.id.play).text = if (started) "Continuar" else "Reproducir"
+        // Si se estaba en «Desde el principio» y desaparece, el foco vuelve a «Reproducir»
+        val restart = findViewById<View>(R.id.restart)
+        if (!started && restart.isFocused) findViewById<View>(R.id.play).requestFocus()
+        restart.visibility = if (started) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.watched).visibility = if (started && item.left != null) View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.left).text = item.left ?: ""
+        findViewById<ProgressBar>(R.id.progress).progress = item.progressPercent
     }
 
     private fun showEpisodes(eps: List<Item>) {
@@ -132,7 +139,7 @@ class DetailActivity : Screen() {
 
     private fun playItem(item: Item) {
         startActivity(Intent(this, PlayerActivity::class.java)
-            .putExtra("item", LibraryActivity.itemToBundle(item)))
+            .putExtra("item", item.toBundle()))
     }
 }
 
@@ -143,35 +150,51 @@ class EpisodeAdapter(
     private val onClick: (Item) -> Unit
 ) : RecyclerView.Adapter<EpisodeAdapter.Holder>() {
 
+    private val seasons = items.map { it.parentIndexNumber }.distinct().size > 1
+
     class Holder(v: View) : RecyclerView.ViewHolder(v) {
+        val season: TextView = v.findViewById(R.id.season)
+        val row: View = v.findViewById(R.id.row)
+        val number: TextView = v.findViewById(R.id.number)
+        val image: ImageView = v.findViewById(R.id.image)
+        val progress: ProgressBar = v.findViewById(R.id.progress)
         val name: TextView = v.findViewById(R.id.name)
         val sub: TextView = v.findViewById(R.id.sub)
-        val logo: ImageView = v.findViewById(R.id.logo)
     }
 
     override fun getItemCount() = items.size
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder =
-        Holder(LayoutInflater.from(parent.context).inflate(R.layout.item_row, parent, false))
+        Holder(LayoutInflater.from(parent.context).inflate(R.layout.item_episode, parent, false))
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val ep = items[position]
-        val tag = listOfNotNull(
-            ep.parentIndexNumber?.let { "T$it" },
-            ep.indexNumber?.let { "E$it" }
-        ).joinToString(" ")
-        holder.name.text = if (tag.isEmpty()) ep.name else "$tag · ${ep.name}"
-        holder.sub.text = when {
-            ep.progressPercent in 1..99 -> "Empezado (${ep.progressPercent}%)"
-            ep.played -> "Visto"
-            else -> ""
+        // El nombre de la temporada, encima de su primer episodio
+        val first = seasons && (position == 0 || items[position - 1].parentIndexNumber != ep.parentIndexNumber)
+        holder.season.visibility = if (first) View.VISIBLE else View.GONE
+        holder.season.text = when (ep.parentIndexNumber) {
+            null -> "Otros episodios"
+            0 -> "Especiales"
+            else -> "Temporada ${ep.parentIndexNumber}"
         }
+        holder.number.text = ep.indexNumber?.toString() ?: ""
+        holder.name.text = ep.indexNumber?.let { "$it. ${ep.name}" } ?: ep.name
+        holder.sub.text = ep.left ?: listOfNotNull(
+            ep.length, "Visto".takeIf { ep.played }
+        ).joinToString("  ·  ")
         holder.sub.visibility = if (holder.sub.text.isEmpty()) View.GONE else View.VISIBLE
-        holder.logo.visibility = View.GONE
-        holder.itemView.setOnClickListener { onClick(ep) }
-        holder.itemView.setOnFocusChangeListener { _, focused -> if (focused) onFocus(ep) }
+        holder.progress.visibility = if (ep.progressPercent in 1..99) View.VISIBLE else View.GONE
+        holder.progress.progress = ep.progressPercent
+        Images.load(if (Disk.owns(ep.id)) null else ep.still?.let { Jellyfin.wideUrl(ep) }, holder.image)
+        holder.row.contentDescription = holder.name.text
+        holder.row.setOnClickListener { onClick(ep) }
+        holder.row.setOnFocusChangeListener { _, focused -> if (focused) onFocus(ep) }
         if (position == focusPosition) {
             focusPosition = -1
-            holder.itemView.post { holder.itemView.requestFocus() }
+            holder.row.post { holder.row.requestFocus() }
         }
+    }
+
+    override fun onViewRecycled(holder: Holder) {
+        holder.image.tag = null
     }
 }

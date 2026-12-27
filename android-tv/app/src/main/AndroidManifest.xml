@@ -62,7 +62,7 @@
             android:exported="false"
             android:screenOrientation="landscape" />
         <activity
-            android:name=".LibraryActivity"
+            android:name=".SettingsActivity"
             android:exported="false"
             android:screenOrientation="landscape" />
         <activity

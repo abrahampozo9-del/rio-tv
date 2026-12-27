@@ -36,7 +36,7 @@ class DetailActivity : Screen() {
         heading.show(item)
         findViewById<TextView>(R.id.overview).maxLines = if (Prefs.bigText) 4 else 6 // para que los botones quepan siempre
         CoroutineScope(Dispatchers.Main).launch {
-            Images.load(Movies.backdrop(item), findViewById(R.id.backdrop), 1280)
+            Images.load(Movies.backdrop(item), findViewById(R.id.backdrop), 1280, onFail = ::showPoster)
         }
         val play = findViewById<Button>(R.id.play)
         findViewById<RecyclerView>(R.id.episodes).layoutManager = LinearLayoutManager(this)
@@ -50,7 +50,7 @@ class DetailActivity : Screen() {
             findViewById<View>(R.id.restart).setOnClickListener { playItem(item.copy(positionTicks = 0, playedPercentage = null)) }
             focus(play)
             // La dirección del tráiler la guarda el servidor: las del disco no tienen
-            if (!Disk.owns(item.id)) trailer = Trailer(findViewById(R.id.trailer))
+            if (!Disk.owns(item.id)) trailer = Trailer(findViewById(R.id.trailer), findViewById(R.id.poster))
         }
     }
 
@@ -110,6 +110,13 @@ class DetailActivity : Screen() {
     override fun onStop() {
         super.onStop()
         Ready.leave()
+    }
+
+    /** Una película sin imagen de fondo: se enseña su cartel. En las series, ese sitio es de los episodios. */
+    private fun showPoster() {
+        if (item.type == "Series" || Disk.owns(item.id)) return
+        val poster = findViewById<ImageView>(R.id.poster)
+        Images.load(Jellyfin.posterUrl(item), poster) { poster.visibility = View.VISIBLE }
     }
 
     private fun showPosition() {

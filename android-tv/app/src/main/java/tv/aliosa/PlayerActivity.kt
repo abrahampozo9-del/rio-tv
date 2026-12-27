@@ -10,6 +10,7 @@ import android.util.Log
 import android.view.KeyEvent
 import android.view.View
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.media3.common.C
@@ -43,6 +44,7 @@ class PlayerActivity : Screen() {
     private var liveNames: List<String> = emptyList()
     private var liveKeys: List<String> = emptyList()
     private var liveIds: List<String> = emptyList()
+    private var liveLogos: List<String?> = emptyList()
     private var liveStreams: List<List<Stream>> = emptyList()
     private val dataSource = DefaultHttpDataSource.Factory()
     private var zapper: LiveZapper? = null
@@ -120,6 +122,7 @@ class PlayerActivity : Screen() {
             liveNames = names
             liveKeys = intent.getStringArrayListExtra("liveKeys") ?: emptyList()
             liveIds = intent.getStringArrayListExtra("liveIds") ?: emptyList()
+            liveLogos = intent.getStringArrayListExtra("liveLogos") ?: emptyList()
             liveStreams = (intent.getStringArrayListExtra("liveStreams") ?: emptyList<String>())
                 .map { Stream.listFromJson(it) }
             // Algunos canales (Historia) traen los subtítulos marcados para salir siempre
@@ -326,7 +329,7 @@ class PlayerActivity : Screen() {
         armLiveTimeout()
         val name = liveNames.getOrElse(z.index) { "" }
         Log.i("RioTV", "Canal ${z.index + 1} de ${liveStreams.size}: $name (señal ${z.stream + 1})")
-        showChannel(name, liveIds.getOrNull(z.index))
+        showChannel(name, liveIds.getOrNull(z.index), liveLogos.getOrNull(z.index))
     }
 
     private fun armLiveTimeout() {
@@ -411,7 +414,8 @@ class PlayerActivity : Screen() {
         view.setShowNextButton(false)
         view.setShowPreviousButton(false)
         findViewById<View>(R.id.timeline).visibility = View.GONE
-        findViewById<TextView>(R.id.ends).text = "EN DIRECTO"
+        findViewById<View>(R.id.ends).visibility = View.GONE
+        findViewById<View>(R.id.live).visibility = View.VISIBLE
     }
 
     /** Al salir los controles se pone al día lo que cambia solo. */
@@ -429,7 +433,7 @@ class PlayerActivity : Screen() {
     }
 
     private fun showEnd(position: Long) {
-        if (zapper != null || item == null) return // en directo pone EN DIRECTO
+        if (zapper != null || item == null) return // en directo no hay final
         val total = player?.duration ?: return
         showInfo(R.id.ends, if (total <= 0 || position > total) "" else "Termina a las ${CLOCK.format(Date(System.currentTimeMillis() + total - position))}")
     }
@@ -466,13 +470,22 @@ class PlayerActivity : Screen() {
 
     private fun showMessage(text: String, keep: Boolean = false) {
         findViewById<TextView>(R.id.channelName).text = text
-        findViewById<View>(R.id.onAir).visibility = View.GONE
+        listOf(R.id.onAir, R.id.channelLogo, R.id.hour).forEach { findViewById<View>(it).visibility = View.GONE }
         showBanner(text.isNotEmpty(), keep)
     }
 
     /** El rótulo del canal: cómo se llama, qué echan, cuánto lleva y qué viene después. */
-    private fun showChannel(name: String, id: String?) {
+    private fun showChannel(name: String, id: String?, logo: String?) {
         findViewById<TextView>(R.id.channelName).text = name
+        findViewById<View>(R.id.hour).visibility = View.VISIBLE
+        val image = findViewById<ImageView>(R.id.channelLogo)
+        image.visibility = View.GONE
+        Images.load(logo, image) { bmp ->
+            // Puede llegar cuando ya hay un aviso en su sitio
+            if (findViewById<TextView>(R.id.channelName).text != name) return@load
+            image.background.mutate().setTint(Images.background(logo, bmp) ?: getColor(R.color.tarjeta))
+            image.visibility = View.VISIBLE
+        }
         val now = id?.let { Guide.now(it) }
         findViewById<View>(R.id.onAir).visibility = if (now == null) View.GONE else View.VISIBLE
         if (now != null) {

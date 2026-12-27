@@ -14,6 +14,8 @@
             </LinearLayout>
             <TextView android:id="@+id/ends" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="24dp"
                 android:textColor="@color/texto_medio" android:textSize="16sp" />
+            <TextView android:id="@+id/live" style="@style/EnDirecto" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:visibility="gone" />
         </LinearLayout>
         <LinearLayout android:id="@+id/timeline" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp"
             android:gravity="center_vertical" android:orientation="horizontal">

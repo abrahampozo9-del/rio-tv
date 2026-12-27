@@ -145,6 +145,7 @@ class CardAdapter(
 ) : RecyclerView.Adapter<CardAdapter.Holder>() {
 
     class Holder(v: View) : RecyclerView.ViewHolder(v) {
+        val frame: View = v.findViewById(R.id.frame) ?: v // lo que crece con el foco: el nombre de debajo no se mueve
         val image: ImageView = v.findViewById(R.id.image)
         val name: TextView = v.findViewById(R.id.name)
         val bigName: TextView? = v.findViewById(R.id.bigName)
@@ -176,7 +177,7 @@ class CardAdapter(
             it.visibility = if (card.progress in 1..99) View.VISIBLE else View.GONE
             it.progress = card.progress
         }
-        zoomOnFocus(v, if (row.layout == R.layout.card_wide) 1.06f else 1.1f) { onFocus(row, card) }
+        zoomOnFocus(v, if (row.layout == R.layout.card_wide) 1.05f else 1.08f, holder.frame) { onFocus(row, card) }
         v.setOnClickListener { onClick(row, card) }
         if (position == focusPosition) {
             focusPosition = -1
@@ -186,19 +187,19 @@ class CardAdapter(
 
     override fun onViewRecycled(holder: Holder) {
         holder.image.tag = null // si su imagen aún no ha llegado, ya no hace falta
-        holder.itemView.animate().cancel()
-        holder.itemView.scaleX = 1f
-        holder.itemView.scaleY = 1f
-        holder.itemView.elevation = 0f
+        holder.frame.animate().cancel()
+        holder.frame.scaleX = 1f
+        holder.frame.scaleY = 1f
+        holder.frame.elevation = 0f
     }
 }
 
 /** Lo enfocado crece un poco, para que siempre se vea dónde se está. */
-fun zoomOnFocus(v: View, scale: Float, onFocus: () -> Unit = {}) {
-    v.setOnFocusChangeListener { view, focused ->
+fun zoomOnFocus(v: View, scale: Float, what: View = v, onFocus: () -> Unit = {}) {
+    v.setOnFocusChangeListener { _, focused ->
         val s = if (focused) scale else 1f
-        view.animate().scaleX(s).scaleY(s).setDuration(120).start()
-        view.elevation = if (focused) 12f else 0f
+        what.animate().scaleX(s).scaleY(s).setDuration(120).start()
+        what.elevation = if (focused) 12f else 0f
         if (focused) onFocus()
     }
 }

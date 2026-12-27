@@ -4,9 +4,14 @@
     android:layout_width="match_parent" android:layout_height="match_parent">
     <ImageView android:id="@+id/backdrop" android:layout_width="match_parent" android:layout_height="match_parent"
         android:contentDescription="@null" android:scaleType="centerCrop" />
-    <View android:layout_width="820dp" android:layout_height="match_parent" android:background="@drawable/scrim_left" />
+    <View android:layout_width="860dp" android:layout_height="match_parent" android:background="@drawable/scrim_left" />
     <View android:layout_width="match_parent" android:layout_height="300dp" android:layout_gravity="bottom"
         android:background="@drawable/scrim_bottom" />
+    <!-- Sin imagen de fondo, el cartel: así la ficha no se queda vacía -->
+    <ImageView android:id="@+id/poster" android:layout_width="248dp" android:layout_height="372dp"
+        android:layout_gravity="end|center_vertical" android:layout_marginEnd="96dp" android:background="@drawable/card_bg"
+        android:clipToOutline="true" android:contentDescription="@null" android:foreground="@drawable/card_border"
+        android:scaleType="centerCrop" android:visibility="gone" />
     <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
         android:baselineAligned="false" android:orientation="horizontal"
         android:paddingStart="@dimen/margen" android:paddingEnd="@dimen/margen">
@@ -25,7 +30,8 @@
             <LinearLayout android:id="@+id/buttons" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginTop="22dp" android:orientation="horizontal">
                 <Button android:id="@+id/play" style="@style/Boton" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:drawablePadding="10dp" android:text="Reproducir" />
+                    android:drawableStart="@drawable/ic_play" android:drawablePadding="8dp" android:drawableTint="@color/button_text"
+                    android:paddingStart="20dp" android:text="Reproducir" />
                 <Button android:id="@+id/restart" style="@style/Boton" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:layout_marginStart="14dp" android:text="Desde el principio" android:visibility="gone" />
             </LinearLayout>
@@ -36,6 +42,6 @@
             android:paddingTop="40dp" android:paddingBottom="40dp" android:visibility="gone" />
     </LinearLayout>
     <!-- Encima de todo y sin nada delante: YouTube no permite tapar su reproductor -->
-    <FrameLayout android:id="@+id/trailer" android:layout_width="432dp" android:layout_height="243dp"
-        android:layout_gravity="end|center_vertical" android:layout_marginEnd="24dp" android:visibility="gone" />
+    <FrameLayout android:id="@+id/trailer" android:layout_width="424dp" android:layout_height="239dp"
+        android:layout_gravity="end|center_vertical" android:layout_marginEnd="36dp" android:visibility="gone" />
 </FrameLayout>

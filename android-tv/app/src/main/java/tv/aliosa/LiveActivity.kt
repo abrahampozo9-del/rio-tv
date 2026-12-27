@@ -137,7 +137,7 @@ class LiveActivity : Screen() {
         val now = Guide.now(ch.guide)
         val next = Guide.next(ch.guide)
         findViewById<TextView>(R.id.title).text = Live.label(ch)
-        findViewById<TextView>(R.id.meta).text = now?.title ?: ""
+        findViewById<TextView>(R.id.meta).text = now?.title ?: "En directo"
         findViewById<View>(R.id.onAir).visibility = if (now == null) View.INVISIBLE else View.VISIBLE
         findViewById<TextView>(R.id.overview).text = next?.let { "Después: ${it.title}" } ?: ""
         if (now == null) return
@@ -154,6 +154,7 @@ class LiveActivity : Screen() {
             putExtra("liveNames", ArrayList(section.channels.map { Live.label(it) }))
             putExtra("liveKeys", ArrayList(section.channels.map { it.name }))
             putExtra("liveIds", ArrayList(section.channels.map { it.guide }))
+            putExtra("liveLogos", ArrayList(section.channels.map { it.logo }))
             putExtra("liveStreams", ArrayList(section.channels.map { Stream.listToJson(it.streams) }))
             putExtra("liveIndex", section.channels.indexOf(ch).coerceAtLeast(0))
         })

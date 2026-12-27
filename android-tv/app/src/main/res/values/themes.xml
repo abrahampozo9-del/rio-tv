@@ -24,8 +24,15 @@
         <item name="android:colorAccent">@color/acento</item>
         <item name="android:windowBackground">@drawable/aviso_bg</item>
         <item name="android:fontFamily">@font/figtree</item>
+        <item name="android:windowTitleStyle">@style/Aviso.Titulo</item>
         <item name="android:buttonBarButtonStyle">@style/Aviso.Boton</item>
         <item name="android:defaultFocusHighlightEnabled">false</item>
+    </style>
+    <style name="Aviso.Titulo" parent="android:TextAppearance.Material.DialogWindowTitle">
+        <item name="android:fontFamily">@font/figtree</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">22sp</item>
+        <item name="android:maxLines">2</item>
     </style>
     <style name="Aviso.Boton" parent="android:Widget.Material.Button.Borderless.Colored">
         <item name="android:background">@drawable/button_bg</item>
@@ -35,8 +42,20 @@
         <item name="android:fontFamily">@font/figtree_medio</item>
         <item name="android:paddingStart">24dp</item>
         <item name="android:paddingEnd">24dp</item>
-        <item name="android:layout_marginStart">12dp</item>
+        <item name="android:layout_marginEnd">12dp</item>
         <item name="android:stateListAnimator">@null</item>
+    </style>
+
+    <!-- La pastilla roja de EN DIRECTO -->
+    <style name="EnDirecto" parent="Medio">
+        <item name="android:background">@drawable/en_directo</item>
+        <item name="android:letterSpacing">0.04</item>
+        <item name="android:paddingStart">9dp</item>
+        <item name="android:paddingEnd">9dp</item>
+        <item name="android:paddingTop">3dp</item>
+        <item name="android:paddingBottom">3dp</item>
+        <item name="android:text">EN DIRECTO</item>
+        <item name="android:textSize">13sp</item>
     </style>
 
     <!-- Textos -->

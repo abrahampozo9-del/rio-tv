@@ -35,16 +35,15 @@ class CatalogActivity : Screen() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_catalog)
         // Alto fijo: así las filas no saltan cuando cambia el texto de arriba
-        findViewById<View>(R.id.header).layoutParams.height = ((if (Prefs.bigText) 272 else 240) * resources.displayMetrics.density).toInt()
+        findViewById<View>(R.id.header).layoutParams.height = ((if (Prefs.bigText) 238 else 222) * resources.displayMetrics.density).toInt()
         findViewById<RecyclerView>(R.id.rows).apply {
             layoutManager = RowsLayoutManager(context)
             isFocusable = false
         }
-        heading = Heading(findViewById(R.id.header))
+        heading = Heading(findViewById(R.id.header), brief = true)
         heading.text("CINE SERIES")
         findViewById<View>(R.id.overview).layoutParams.width = (480 * resources.displayMetrics.density).toInt()
         if (Prefs.bigText) findViewById<TextView>(R.id.overview).maxLines = 2
-        findViewById<TextView>(R.id.languages).maxLines = 1 // aquí la altura es fija
     }
 
     /** Se recarga cada vez que se vuelve, para que «Continuar viendo» esté al día. */

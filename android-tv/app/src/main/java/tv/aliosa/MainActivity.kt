@@ -49,8 +49,8 @@ class MainActivity : Screen() {
         cineJob = CoroutineScope(Dispatchers.Main).launch {
             try {
                 val started = Movies.started()
-                findViewById<TextView>(R.id.cineInfo).text =
-                    started?.let { "Continuar: ${it.title}" } ?: "Tus películas y series"
+                findViewById<TextView>(R.id.cineInfo).text = started?.title ?: "Tus películas y series"
+                showMore(R.id.cineMore, started?.let { it.left ?: "Seguir viendo" })
                 showProgress(R.id.cineProgress, started?.progressPercent ?: 0)
                 // Se decora con lo que se está viendo o lo último añadido; si el PC está apagado, se queda el color
                 val item = started ?: (if (Prefs.loggedIn) Jellyfin.latest() else null) ?: return@launch
@@ -86,13 +86,20 @@ class MainActivity : Screen() {
 
     private fun showChannel(channel: Channel) {
         val now = Guide.now(channel.guide)
-        findViewById<TextView>(R.id.tvInfo).text = listOfNotNull(Live.label(channel), now?.title).joinToString("  ·  ")
+        findViewById<TextView>(R.id.tvInfo).text = now?.title ?: Live.label(channel)
+        showMore(R.id.tvMore, now?.let { "${Live.label(channel)}  ·  hasta las ${Guide.hour(it.end)}" })
+        findViewById<View>(R.id.tvLive).visibility = View.VISIBLE
         showProgress(R.id.tvProgress, now?.progress() ?: 0)
         val logo = findViewById<ImageView>(R.id.tvImage)
         Images.load(channel.logo, logo, onFail = { logo.visibility = View.GONE }) { bmp ->
             logo.background.mutate().setTint(Images.background(channel.logo, bmp) ?: Color.parseColor("#E60A0D13"))
             logo.visibility = View.VISIBLE
         }
+    }
+
+    private fun showMore(id: Int, text: String?) = findViewById<TextView>(id).run {
+        this.text = text
+        visibility = if (text == null) View.GONE else View.VISIBLE
     }
 
     private fun showProgress(id: Int, percent: Int) = findViewById<ProgressBar>(id).run {

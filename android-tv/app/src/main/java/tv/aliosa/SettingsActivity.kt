@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.TextView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,30 +37,30 @@ class SettingsActivity : Screen() {
         setContentView(R.layout.activity_settings)
         findViewById<TextView>(R.id.title).text = if (welcome) "Te damos la bienvenida" else "Ajustes"
         server = option(
-            if (welcome) "Un PC con Jellyfin" else "Servidor de casa",
+            if (welcome) "Un PC con Jellyfin" else "Servidor de casa", R.drawable.ic_servidor,
             "El PC donde tienes tus películas y series, con el programa Jellyfin. RIO TV recuerda por dónde ibas en cada una."
         ) { startActivity(Intent(this, LoginActivity::class.java)) }
         disk = option(
-            "Disco USB",
+            "Disco USB", R.drawable.ic_usb,
             "Las películas de un disco enchufado a este aparato, sin PC ni servidor. Tiene que estar en formato exFAT."
         ) { changeDisk() }
         if (welcome) {
-            option("Ahora no", "Puedes ver la tele y añadir las películas más tarde, en «Ajustes».") {
+            option("Ahora no", R.drawable.ic_tv, "Puedes ver la tele y añadir las películas más tarde, en «Ajustes».") {
                 Prefs.onlyTv = true
                 home()
             }.value.text = "Solo quiero ver la tele"
         } else {
-            option("Tamaño de letra", "Agranda los textos de todas las pantallas.") {
+            option("Tamaño de letra", R.drawable.ic_letra, "Agranda los textos de todas las pantallas.") {
                 Prefs.bigText = !Prefs.bigText
                 focusOn = TEXT
                 recreate()
             }.value.text = if (Prefs.bigText) "Grande" else "Normal"
             update = option(
-                "Versión ${Updater.installedName}",
+                "Versión ${Updater.installedName}", R.drawable.ic_version,
                 "RIO TV busca sola las versiones nuevas y las instala cuando nadie la está usando."
             ) { update() }
             share = option(
-                "Compartir datos técnicos",
+                "Compartir datos técnicos", R.drawable.ic_datos,
                 "Ayuda a mejorar RIO TV. Se manda cifrado al PC de casa, y nunca qué ves ni tus cuentas."
             ) { Reports.ask(this) { showShare() } }
         }
@@ -82,9 +83,10 @@ class SettingsActivity : Screen() {
         showShare()
     }
 
-    private fun option(name: String, help: String, onClick: () -> Unit): Option {
+    private fun option(name: String, icon: Int, help: String, onClick: () -> Unit): Option {
         val view = layoutInflater.inflate(R.layout.item_setting, list, false)
         view.findViewById<TextView>(R.id.name).text = name
+        view.findViewById<ImageView>(R.id.icon).setImageResource(icon)
         view.setOnClickListener { onClick() }
         view.setOnFocusChangeListener { _, focused ->
             if (focused) findViewById<TextView>(R.id.help).text =

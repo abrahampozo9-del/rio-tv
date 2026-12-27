@@ -20,12 +20,14 @@
         <FrameLayout android:id="@+id/tv" android:layout_width="0dp" android:layout_height="match_parent"
             android:layout_weight="1" android:background="@drawable/tile_tv" android:clipToOutline="true"
             android:focusable="true" android:foreground="@drawable/tile_border">
-            <ImageView android:id="@+id/tvImage" android:layout_width="124dp" android:layout_height="70dp"
-                android:layout_gravity="top|end" android:layout_margin="20dp" android:background="@drawable/card_bg"
-                android:clipToOutline="true" android:contentDescription="@null" android:paddingStart="16dp"
-                android:paddingEnd="16dp" android:paddingTop="10dp" android:paddingBottom="10dp"
+            <ImageView android:id="@+id/tvImage" android:layout_width="172dp" android:layout_height="97dp"
+                android:layout_gravity="top|start" android:layout_margin="24dp" android:background="@drawable/card_bg"
+                android:clipToOutline="true" android:contentDescription="@null" android:paddingStart="22dp"
+                android:paddingEnd="22dp" android:paddingTop="14dp" android:paddingBottom="14dp"
                 android:scaleType="fitCenter" android:visibility="gone" />
-            <View android:layout_width="match_parent" android:layout_height="150dp" android:layout_gravity="bottom"
+            <TextView android:id="@+id/tvLive" style="@style/EnDirecto" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_gravity="top|end" android:layout_margin="24dp" android:visibility="gone" />
+            <View android:layout_width="match_parent" android:layout_height="190dp" android:layout_gravity="bottom"
                 android:background="@drawable/scrim_text" />
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_gravity="bottom" android:orientation="vertical" android:paddingStart="24dp"
@@ -37,9 +39,12 @@
                     <TextView style="@style/Titulo" android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:layout_marginStart="12dp" android:text="TV" android:textSize="30sp" />
                 </LinearLayout>
-                <TextView android:id="@+id/tvInfo" android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp" android:ellipsize="end" android:maxLines="1"
-                    android:text="Todos los canales" android:textColor="@color/texto_medio" android:textSize="17sp" />
+                <TextView android:id="@+id/tvInfo" style="@style/Medio" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp" android:ellipsize="end" android:maxLines="1"
+                    android:text="Todos los canales" android:textSize="19sp" />
+                <TextView android:id="@+id/tvMore" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp" android:ellipsize="end" android:maxLines="1"
+                    android:textColor="@color/texto_medio" android:textSize="15sp" android:visibility="gone" />
                 <ProgressBar android:id="@+id/tvProgress" style="?android:attr/progressBarStyleHorizontal"
                     android:layout_width="match_parent" android:layout_height="4dp" android:layout_marginTop="10dp"
                     android:max="100" android:progressDrawable="@drawable/progress" android:visibility="gone" />
@@ -51,7 +56,7 @@
             android:focusable="true" android:foreground="@drawable/tile_border">
             <ImageView android:id="@+id/cineImage" android:layout_width="match_parent" android:layout_height="match_parent"
                 android:contentDescription="@null" android:scaleType="centerCrop" />
-            <View android:layout_width="match_parent" android:layout_height="150dp" android:layout_gravity="bottom"
+            <View android:layout_width="match_parent" android:layout_height="190dp" android:layout_gravity="bottom"
                 android:background="@drawable/scrim_text" />
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_gravity="bottom" android:orientation="vertical" android:paddingStart="24dp"
@@ -63,9 +68,12 @@
                     <TextView style="@style/Titulo" android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:layout_marginStart="12dp" android:text="CINE SERIES" android:textSize="30sp" />
                 </LinearLayout>
-                <TextView android:id="@+id/cineInfo" android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp" android:ellipsize="end" android:maxLines="1"
-                    android:text="Tus películas y series" android:textColor="@color/texto_medio" android:textSize="17sp" />
+                <TextView android:id="@+id/cineInfo" style="@style/Medio" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp" android:ellipsize="end" android:maxLines="1"
+                    android:text="Tus películas y series" android:textSize="19sp" />
+                <TextView android:id="@+id/cineMore" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp" android:ellipsize="end" android:maxLines="1"
+                    android:textColor="@color/texto_medio" android:textSize="15sp" android:visibility="gone" />
                 <ProgressBar android:id="@+id/cineProgress" style="?android:attr/progressBarStyleHorizontal"
                     android:layout_width="match_parent" android:layout_height="4dp" android:layout_marginTop="10dp"
                     android:max="100" android:progressDrawable="@drawable/progress" android:visibility="gone" />

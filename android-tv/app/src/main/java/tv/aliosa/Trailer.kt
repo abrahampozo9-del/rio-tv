@@ -19,7 +19,7 @@ import android.webkit.WebViewClient
  * El tráiler de una película en un recuadro de su ficha, con el reproductor oficial de YouTube.
  * No coge el foco: el mando sigue en «Reproducir». Si no hay tráiler o falla, el recuadro no aparece.
  */
-class Trailer(private val box: ViewGroup) {
+class Trailer(private val box: ViewGroup, private val behind: View) {
     private val main = Handler(Looper.getMainLooper())
     private val tooSlow = Runnable { stop() }
     private var web: WebView? = null
@@ -55,6 +55,7 @@ class Trailer(private val box: ViewGroup) {
     fun stop() {
         main.removeCallbacksAndMessages(null)
         box.visibility = View.GONE
+        behind.alpha = 1f
         box.keepScreenOn = false
         box.removeAllViews()
         web?.destroy()
@@ -74,7 +75,10 @@ class Trailer(private val box: ViewGroup) {
         }
 
         @JavascriptInterface
-        fun ready() = onMain { box.alpha = 1f }
+        fun ready() = onMain {
+            box.alpha = 1f
+            behind.alpha = 0f
+        }
 
         @JavascriptInterface
         fun playing() = onMain {

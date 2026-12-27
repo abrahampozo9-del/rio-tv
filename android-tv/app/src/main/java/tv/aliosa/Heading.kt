@@ -6,8 +6,8 @@ import android.widget.ImageView
 import android.widget.TextView
 import java.util.Locale
 
-/** La cabecera de una película o serie (`cabecera.xml`): el título o su logo, los datos y la sinopsis. */
-class Heading(root: View) {
+/** La cabecera de una película o serie (`cabecera.xml`): el título o su logo, los datos y la sinopsis. `brief`: la de CINE SERIES, con el alto justo. */
+class Heading(root: View, private val brief: Boolean = false) {
     private val title: TextView = root.findViewById(R.id.title)
     private val logo: ImageView = root.findViewById(R.id.titleLogo)
     private val score: TextView = root.findViewById(R.id.score)
@@ -24,6 +24,10 @@ class Heading(root: View) {
         star.setTint(score.currentTextColor)
         star.setBounds(0, 0, size, size)
         score.setCompoundDrawablesRelative(star, null, null, null)
+        if (brief) {
+            title.maxLines = 1
+            logo.maxHeight = (60 * root.resources.displayMetrics.density).toInt()
+        }
     }
 
     /** `left`: en vez de lo que dura, lo que falta por ver. */
@@ -35,7 +39,7 @@ class Heading(root: View) {
         show(rating, age(item.rating))
         show(quality, item.quality)
         show(genres, item.genres.take(3).joinToString(", "))
-        show(languages, item.languages)
+        show(languages, item.languages.takeUnless { brief })
         show(overview, item.overview)
     }
 

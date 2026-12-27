@@ -45,6 +45,9 @@ object Prefs {
     fun savePosition(itemId: String, ticks: Long) = sp(App.ctx).edit().apply {
         if (ticks > 0) putLong("pos_$itemId", ticks) else remove("pos_$itemId")
     }.apply()
+    /** Si la web de una cadena ya ha dado el vídeo aquí alguna vez: la próxima, la página se tapa mientras carga. */
+    fun officialSeen(host: String): Boolean = sp(App.ctx).getBoolean("official_$host", false)
+    fun saveOfficialSeen(host: String) = sp(App.ctx).edit().putBoolean("official_$host", true).apply()
     /** Las cámaras de casa. Se escriben en la tele y no salen de ella. */
     var cameras: List<Camera>
         get() {

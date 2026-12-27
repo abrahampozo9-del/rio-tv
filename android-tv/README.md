@@ -114,8 +114,19 @@ guárdala y no la subas. Si se pierde, hay que desinstalar la app una vez.
   que se entró. Los canales de otras comunidades van al final. Si un
   canal no emite, lo dice y pasa solo al siguiente; si se corta el que se está
   viendo, o no hay internet, insiste en el mismo (`LiveZapper`).
-  Nota: en la lista pública no están todos los canales nacionales
-  (p. ej. Antena 3 solo aparece como Internacional); algunos canales pueden fallar según la señal.
+  En la lista pública no están todos los canales nacionales (p. ej. Antena 3 solo
+  aparece como Internacional) y algunos pueden fallar según la señal.
+- Respaldo oficial (`Official`, `OfficialPage`): los canales de Mediaset y Atresmedia
+  llevan, detrás de todas sus señales, la página del directo en la web de la cadena.
+  Se abre entera dentro de la app, con sus anuncios, su aviso de cookies, su registro
+  si lo pide y su límite a España; no se salta nada de eso. La sesión se inicia en la
+  propia página y se queda en las cookies del aparato. En cuanto el vídeo arranca, pasa
+  solo a pantalla completa, con sus anuncios y controles; desde la segunda vez, la
+  página no se ve mientras carga, salvo que pida algo. Las flechas y OK recorren la
+  página; con el vídeo a pantalla completa, arriba y abajo cambian de canal. Atrás
+  retrocede y, dos veces seguidas, vuelve a los canales. Si la página tampoco carga,
+  lo dice y vuelve sola a los canales. Las condiciones de cada
+  cadena pueden limitar que su web se enseñe dentro de otra app: compruébalas.
 
 - Al entrar en TV se abre el último canal visto. Cada canal prueba sus señales de
   reserva antes de saltar, y se ve qué echan ahora y después (`Guide`).

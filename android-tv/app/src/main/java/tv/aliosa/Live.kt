@@ -10,10 +10,12 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 
-/** Una dirección donde se emite un canal, con las cabeceras que pida. */
-data class Stream(val url: String, val userAgent: String? = null, val referrer: String? = null) {
+/** Una dirección donde se emite un canal, con las cabeceras que pida. `web`: no es una señal, sino la página oficial. */
+data class Stream(
+    val url: String, val userAgent: String? = null, val referrer: String? = null, val web: Boolean = false
+) {
 
-    fun toJson(): JSONObject = JSONObject().put("url", url).put("ua", userAgent).put("ref", referrer)
+    fun toJson(): JSONObject = JSONObject().put("url", url).put("ua", userAgent).put("ref", referrer).put("web", web)
 
     companion object {
         fun listToJson(streams: List<Stream>) = JSONArray(streams.map { it.toJson() }).toString()
@@ -21,7 +23,8 @@ data class Stream(val url: String, val userAgent: String? = null, val referrer: 
         fun listFromJson(json: String): List<Stream> = JSONArray(json).let { arr ->
             (0 until arr.length()).map { i ->
                 val o = arr.getJSONObject(i)
-                Stream(o.getString("url"), o.optString("ua").ifEmpty { null }, o.optString("ref").ifEmpty { null })
+                Stream(o.getString("url"), o.optString("ua").ifEmpty { null }, o.optString("ref").ifEmpty { null },
+                    o.optBoolean("web"))
             }
         }
     }
@@ -55,10 +58,10 @@ object Live {
      * identificador en IPTV-org, que no cambia aunque cambie el nombre («La 1», «La 1 HD»…).
      */
     private val favourites = listOf(
-        "La1", "La2", "Antena3Internacional", "Cuatro", "Telecinco", "LaSexta", "LaSeptima",
+        "La1", "La2", "Antena3", "Antena3Internacional", "Cuatro", "Telecinco", "LaSexta", "LaSeptima",
         "CanalSurAndalucia", "CanalSur2", "CanalSurNoticias",
-        "24Horas", "Historia", "DMAX", "Neox", "Nova", "Mega", "AtreseriesInternacional",
-        "Energy", "Divinity", "BeMad", "DKISS", "Trece", "Teledeporte", "Clan", "Boing"
+        "24Horas", "Historia", "DMAX", "Neox", "Nova", "Mega", "Atreseries", "AtreseriesInternacional",
+        "FDF", "Energy", "Divinity", "BeMad", "DKISS", "Trece", "Teledeporte", "Clan", "Boing"
     ).map { "$it.es" }
 
     /** Los mismos canales en TDTChannels, de donde salen señales de reserva y la programación. */
@@ -116,7 +119,7 @@ object Live {
             val dates = files.map { it?.lastModified() ?: 0 }
             ready?.takeIf { it.first == dates }?.let { return@withContext it.second }
             val (iptv, tdt) = files.drop(1).map { it?.let { f -> entries(f.readText()) }.orEmpty() }
-            val sections = sections(withSpares(parse(files[0]!!.readText()), iptv, tdt))
+            val sections = sections(Official.addTo(withSpares(parse(files[0]!!.readText()), iptv, tdt)))
             if (sections.isEmpty()) throw IOException("la lista ha llegado vacía")
             ready = dates to sections
             sections
@@ -188,7 +191,7 @@ object Live {
         "Antena 3 Internacional" to "Antena 3 Int.",
         "La Septima" to "La Séptima",
         "Canal Sur Andalucia" to "Canal Sur",
-        "Atreseries Internacional" to "Atreseries",
+        "Atreseries Internacional" to "Atreseries Int.",
         "La 2 Catalunya" to "La 2 Cataluña"
     )
 

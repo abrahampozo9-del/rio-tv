@@ -9,6 +9,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.ProgressBar
@@ -48,6 +49,8 @@ class PlayerActivity : Screen() {
     private var liveStreams: List<List<Stream>> = emptyList()
     private val dataSource = DefaultHttpDataSource.Factory()
     private var zapper: LiveZapper? = null
+    private var page: OfficialPage? = null // la web de la cadena, cuando no queda otra señal
+    private var backAt = -BACK_TWICE_MS
     private var started = false
     private var stopReported = false
     private val handler = Handler(Looper.getMainLooper())
@@ -55,6 +58,7 @@ class PlayerActivity : Screen() {
     private val hideName = Runnable { findViewById<View>(R.id.banner).visibility = View.GONE }
     private val nextLive = Runnable { zapper?.let { it.skip(); playLive() } }
     private val retryLive = Runnable { playLive() }
+    private val backToChannels = Runnable { finish() }
     private val liveTimeout = Runnable { liveFailed() }
     private val retryMovie = Runnable { player?.prepare() }
     private val slowMovie = Runnable {
@@ -273,8 +277,7 @@ class PlayerActivity : Screen() {
                     zapper?.let {
                         handler.removeCallbacks(liveTimeout)
                         it.working(SystemClock.elapsedRealtime())
-                        Prefs.lastChannel = liveKeys.getOrNull(it.index)
-                        Prefs.lastSection = intent.getStringExtra("liveSection")
+                        rememberChannel(it)
                     }
                 }
                 // Un canal que se queda cargando tampoco emite
@@ -319,7 +322,13 @@ class PlayerActivity : Screen() {
         val z = zapper ?: return
         handler.removeCallbacks(nextLive)
         handler.removeCallbacks(retryLive)
+        handler.removeCallbacks(backToChannels)
         val stream = liveStreams[z.index][z.stream]
+        closePage()
+        if (stream.web) {
+            openPage(stream.url)
+            return
+        }
         dataSource.setUserAgent(stream.userAgent ?: USER_AGENT)
         dataSource.setDefaultRequestProperties(stream.referrer?.let { mapOf("Referer" to it) } ?: emptyMap())
         watch.open(now)
@@ -330,6 +339,82 @@ class PlayerActivity : Screen() {
         val name = liveNames.getOrElse(z.index) { "" }
         Log.i("RioTV", "Canal ${z.index + 1} de ${liveStreams.size}: $name (señal ${z.stream + 1})")
         showChannel(name, liveIds.getOrNull(z.index), liveLogos.getOrNull(z.index))
+    }
+
+    /** Las señales no van: la página oficial de la cadena, sin salir de la app. */
+    private fun openPage(url: String) {
+        val z = zapper ?: return
+        val name = liveNames.getOrElse(z.index) { "" }
+        handler.removeCallbacks(liveTimeout) // la página lleva su propia espera
+        watch.pause(now)
+        player?.stop()
+        player?.clearMediaItems()
+        findViewById<View>(R.id.player).visibility = View.GONE
+        Log.i("RioTV", "Canal ${z.index + 1} de ${liveStreams.size}: $name (página oficial)")
+        showMessage("$name: abriendo su página oficial…", keep = true)
+        page = OfficialPage(findViewById(R.id.page), url, onReady = {
+            z.working(SystemClock.elapsedRealtime(), remember = false)
+            rememberChannel(z)
+        }, onShown = {
+            showMessage("$name, en su página oficial. Muévete con las flechas y OK. Atrás vuelve a los canales.")
+        }, onCookies = {
+            askCookies(name)
+        }, onPlaying = {
+            hideCookies()
+            showChannel(name, liveIds.getOrNull(z.index), liveLogos.getOrNull(z.index))
+        }, onFailed = { liveFailed() }).also { it.open() }
+    }
+
+    /** El aviso de cookies de la web, con un botón grande que se pulsa con OK. */
+    private fun askCookies(name: String) {
+        findViewById<ViewGroup>(R.id.page).descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        findViewById<TextView>(R.id.cookiesTitle).text = "Para ver $name, acepta las cookies de su web"
+        findViewById<View>(R.id.cookiesOptions).setOnClickListener {
+            hideCookies()
+            page?.showOptions()
+        }
+        findViewById<View>(R.id.cookies).visibility = View.VISIBLE
+        findViewById<View>(R.id.cookiesAccept).run {
+            setOnClickListener {
+                hideCookies()
+                showMessage("$name: abriendo su página oficial…", keep = true)
+                page?.acceptCookies()
+            }
+            requestFocus()
+        }
+    }
+
+    private fun hideCookies() {
+        findViewById<View>(R.id.cookies).visibility = View.GONE
+        findViewById<ViewGroup>(R.id.page).descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+    }
+
+    private val askingCookies get() = findViewById<View>(R.id.cookies).visibility == View.VISIBLE
+
+    private fun closePage() {
+        val old = page ?: return
+        page = null
+        hideCookies()
+        old.close()
+        findViewById<View>(R.id.player).run {
+            visibility = View.VISIBLE
+            requestFocus()
+        }
+    }
+
+    private fun rememberChannel(z: LiveZapper) {
+        Prefs.lastChannel = liveKeys.getOrNull(z.index)
+        Prefs.lastSection = intent.getStringExtra("liveSection")
+    }
+
+    /** En la página oficial, Atrás retrocede en ella; dos veces seguidas, sale a los canales. */
+    @Deprecated("Deprecated in Java")
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        val again = now - backAt < BACK_TWICE_MS
+        backAt = now
+        if (page != null && !again && !askingCookies && page!!.back()) return
+        super.onBackPressed()
     }
 
     private fun armLiveTimeout() {
@@ -349,6 +434,7 @@ class PlayerActivity : Screen() {
         handler.removeCallbacks(liveTimeout)
         handler.removeCallbacks(nextLive)
         handler.removeCallbacks(retryLive)
+        closePage()
         player?.stop()
         if (!hasInternet()) {
             // La culpa no es del canal: se espera en él a que vuelva la conexión
@@ -358,7 +444,15 @@ class PlayerActivity : Screen() {
         }
         watch.failures++
         val name = liveNames.getOrElse(z.index) { "Este canal" }
-        when (z.failed(SystemClock.elapsedRealtime())) {
+        val wasPage = liveStreams[z.index][z.stream].web
+        val next = z.failed(SystemClock.elapsedRealtime())
+        if (wasPage && (next == LiveZapper.Next.SKIP || next == LiveZapper.Next.WAIT)) {
+            // Ya no queda nada que probar: pasar al siguiente abriría otra página, así que se vuelve a los canales
+            showMessage("$name no se puede ver ahora. Volviendo a los canales…", keep = true)
+            handler.postDelayed(backToChannels, 4000)
+            return
+        }
+        when (next) {
             LiveZapper.Next.RETRY -> {
                 showMessage("Recuperando la señal de $name…", keep = true)
                 handler.postDelayed(retryLive, 2000)
@@ -554,7 +648,10 @@ class PlayerActivity : Screen() {
             else -> 0
         }
         if (zapper == null) return seekKey(event) || super.dispatchKeyEvent(event)
-        if (step == 0) return super.dispatchKeyEvent(event)
+        // En la página oficial las flechas recorren la página; con su vídeo a pantalla completa, cambian de canal
+        val arrow = event.keyCode == KeyEvent.KEYCODE_DPAD_UP || event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN
+        if (event.keyCode != KeyEvent.KEYCODE_BACK && !askingCookies) page?.touched()
+        if (step == 0 || arrow && page?.isFullScreen == false) return super.dispatchKeyEvent(event)
         // Una pulsación, un canal: la tecla mantenida se repite sola y pasaría varios de golpe
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) zap(step)
         return true
@@ -587,6 +684,7 @@ class PlayerActivity : Screen() {
         super.onResume()
         inFront = true
         // Vuelve de algo que tapó la pantalla un momento, como el asistente de Google: sigue solo
+        page?.resume()
         if (resumePlaying) player?.play()
         resumePlaying = false
     }
@@ -596,15 +694,18 @@ class PlayerActivity : Screen() {
         inFront = false
         resumePlaying = player?.playWhenReady == true
         player?.pause()
+        page?.pause()
         // Al salir se avisa ya, para que la pantalla anterior encuentre el minuto actualizado
         if (isFinishing) reportStopped()
     }
 
     override fun onStop() {
         guideJob?.cancel()
+        closePage() // al volver se abre de nuevo, con la sesión que hubiera
         handler.removeCallbacks(liveTimeout)
         handler.removeCallbacks(nextLive)
         handler.removeCallbacks(retryLive)
+        handler.removeCallbacks(backToChannels)
         handler.removeCallbacks(retryMovie)
         handler.removeCallbacks(slowMovie)
         // Si se sale con el botón de inicio o se apaga la tele, el sistema puede cerrar la app sin avisar
@@ -649,6 +750,7 @@ class PlayerActivity : Screen() {
     private companion object {
         const val USER_AGENT = "AliosaTV/1.0"
         const val LIVE_TIMEOUT_MS = 15_000L
+        const val BACK_TWICE_MS = 1500L
         const val SEEK_MS = 10_000L
         const val SEEK_QUIET_MS = 3000L // cargar justo después de avanzar no es un corte
         const val DAMAGED = "Este vídeo no se puede leer: parece dañado o a medio descargar. Pulsa Atrás para elegir otro."

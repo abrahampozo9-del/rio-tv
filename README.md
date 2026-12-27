@@ -4,7 +4,7 @@ App para Android TV y Chromecast con Google TV que junta en un solo sitio la tel
 
 ## Qué hace
 
-- **TV:** canales de España en directo. Se abre en el último que se vio, y arriba y abajo cambian de canal. Enseña qué echan ahora y después, y si una señal falla prueba las de reserva.
+- **TV:** canales de España en directo. Se abre en el último que se vio, y arriba y abajo cambian de canal. Enseña qué echan ahora y después, y si una señal falla prueba las de reserva. Los canales de Mediaset y Atresmedia tienen, como último respaldo, la página oficial de su directo dentro de la propia app.
 - **CINE SERIES:** el catálogo de tu servidor Jellyfin, con carátulas, sinopsis y «Continuar viendo». Reproduce sin convertir siempre que la tele lo admita, incluidos 4K y HDR.
 - **CÁMARA:** las cámaras de tu red local por RTSP, sin pasar por internet.
 - **Se actualiza sola** desde las [versiones publicadas aquí](https://github.com/abrahampozo9-del/rio-tv/tree/descargas), cuando nadie la está usando.

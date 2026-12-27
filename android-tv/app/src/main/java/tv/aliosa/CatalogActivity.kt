@@ -22,8 +22,12 @@ import kotlinx.coroutines.launch
 class CatalogActivity : Screen() {
 
     private var shown: List<Row>? = null
-    private var opened: Pair<String?, String>? = null // fila y tarjeta que se abrió
+    private var opened: Pair<String?, String>? = null // fila y tarjeta por la que se va
+    private var server: List<Row>? = null // lo último que dijo el servidor
+    private var serverDone = false
+    private var problem: Exception? = null // por qué no contesta el servidor
     private var loadJob: Job? = null
+    private var heroJob: Job? = null
     private val handler = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -44,43 +48,92 @@ class CatalogActivity : Screen() {
         super.onResume()
         loadJob?.cancel()
         loadJob = CoroutineScope(Dispatchers.Main).launch {
-            // Mientras no haya nada que enseñar se insiste: el PC puede estar arrancando
-            while (!load()) delay(10_000)
+            serverDone = !Prefs.loggedIn
+            // Mientras no haya nada que enseñar se insiste: el PC puede estar arrancando.
+            // Con un disco se sigue mirando siempre: Android tarda en repasarlo, y se puede enchufar o quitar
+            while (!load() || Prefs.disk) delay(10_000)
         }
     }
 
     /** Falso si no se pudo y conviene probar otra vez. */
     private suspend fun load(): Boolean {
-        val status = findViewById<TextView>(R.id.status)
-        try {
-            val (resume, movies, series) = coroutineScope {
-                listOf(
-                    async { Jellyfin.resume() },
-                    async { Jellyfin.items("Movie") },
-                    async { Jellyfin.items("Series") }
-                ).awaitAll()
-            }
-            val rows = listOf(
-                row("Continuar viendo", resume), row("Películas", movies), row("Series", series)
-            ).filter { it.cards.isNotEmpty() }
-            if (rows == shown) return true
-            val before = shown
-            shown = rows
-            status.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
-            status.text = "Aún no hay películas ni series en tu servidor."
-            val spot = spot(rows, before)
-            val list = findViewById<RecyclerView>(R.id.rows)
-            list.adapter = RowsAdapter(rows, spot, { _, c -> showHero(c.value as Item) }, ::open)
-            list.scrollToPosition(spot.row)
-            return true
+        if (!serverDone) try {
+            server = serverRows()
+            serverDone = true
+            problem = null
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // Si ya había algo en pantalla, se deja como estaba
-            if (shown != null) return true
-            status.text = Jellyfin.explain(e)
-            return e.message == "HTTP 401" // hay que entrar otra vez: insistir no lo arregla
+            problem = e
+            if (e.message == "HTTP 401") serverDone = true // hay que entrar otra vez: insistir no lo arregla
         }
+        val disk = if (Prefs.disk) diskRows() else emptyList()
+        // Si ya había algo en pantalla, se deja como estaba
+        val failed = problem
+        if (failed != null && server == null && disk.isEmpty()) {
+            if (shown == null) findViewById<TextView>(R.id.status).text = Jellyfin.explain(failed)
+        } else {
+            show(server.orEmpty() + disk)
+        }
+        return serverDone || (shown != null && !Prefs.disk)
+    }
+
+    private suspend fun serverRows(): List<Row> {
+        val (resume, movies, series) = coroutineScope {
+            listOf(
+                async { Jellyfin.resume() },
+                async { Jellyfin.items("Movie") },
+                async { Jellyfin.items("Series") }
+            ).awaitAll()
+        }
+        return listOf(
+            row("Continuar viendo", resume), row("Películas", movies), row("Series", series)
+        ).filter { it.cards.isNotEmpty() }
+    }
+
+    private suspend fun diskRows(): List<Row> {
+        val disk = try {
+            Disk.library()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return emptyList() // el disco se acaba de quitar
+        }
+        fun row(title: String, items: List<Item>) = Row(
+            // Con servidor, las filas de los dos no pueden llamarse igual
+            if (Prefs.loggedIn) "$title · Disco USB" else title,
+            items.map { Card(it.id, it.seriesName ?: it.name, disk.image(it), it.progressPercent, it) },
+            R.layout.card_frame
+        )
+        return listOf(
+            row("Continuar viendo", disk.resume), row("Películas", disk.movies), row("Series", disk.series)
+        ).filter { it.cards.isNotEmpty() }
+    }
+
+    private fun show(rows: List<Row>) {
+        val status = findViewById<TextView>(R.id.status)
+        status.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
+        status.text = if (Prefs.disk) Disk.explain() else "Aún no hay películas ni series en tu servidor."
+        if (rows == shown) return
+        val before = shown
+        shown = rows
+        val spot = spot(rows, before)
+        val list = findViewById<RecyclerView>(R.id.rows)
+        list.adapter = RowsAdapter(rows, spot, { r, c ->
+            opened = r.title to c.id
+            showHero(c.value as Item)
+        }, ::open)
+        list.scrollToPosition(spot.row)
+        if (rows.isEmpty()) clearHero()
+    }
+
+    private fun clearHero() {
+        handler.removeCallbacksAndMessages(null)
+        heroJob?.cancel()
+        findViewById<TextView>(R.id.title).text = "CINE SERIES"
+        findViewById<TextView>(R.id.meta).text = ""
+        findViewById<TextView>(R.id.overview).text = ""
+        Images.load(null, findViewById(R.id.backdrop))
     }
 
     override fun onStart() {
@@ -96,6 +149,7 @@ class CatalogActivity : Screen() {
 
     override fun onDestroy() {
         loadJob?.cancel()
+        heroJob?.cancel()
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
@@ -123,7 +177,10 @@ class CatalogActivity : Screen() {
         // Al pasar deprisa por las carátulas no se pide el fondo de cada una
         handler.removeCallbacksAndMessages(null)
         handler.postDelayed({
-            Images.load(Jellyfin.backdropUrl(item.seriesId ?: item.id), findViewById<ImageView>(R.id.backdrop), 960, keepOld = true)
+            heroJob?.cancel()
+            heroJob = CoroutineScope(Dispatchers.Main).launch {
+                Images.load(Movies.backdrop(item), findViewById<ImageView>(R.id.backdrop), 960, keepOld = true)
+            }
         }, 250)
         Ready.soon(item)
     }

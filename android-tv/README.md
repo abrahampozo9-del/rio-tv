@@ -89,6 +89,12 @@ guárdala y no la subas. Si se pierde, hay que desinstalar la app una vez.
   Películas, Series) y arriba el título, la sinopsis y el fondo de lo enfocado.
   Reproducción con Media3, directa o transcodificada en el PC según el formato.
   El progreso se guarda en Jellyfin, así que se comparte con su app oficial.
+- Disco USB (`Disk`): sin servidor, enseña en CINE SERIES los vídeos de un disco
+  enchufado a la TV box. Se activa en **Servidor y cuenta** → «Ver películas de un
+  disco USB». El disco tiene que estar en exFAT o FAT32 (Android no lee NTFS). El
+  título, el año y el episodio salen del nombre del archivo (`VideoName`); la
+  imagen es un fotograma, y el minuto se guarda en la tele. No hay PC que
+  convierta: si el aparato no entiende el sonido o la imagen, lo dice.
 - En la ficha de una película se ve su tráiler (`Trailer.kt`), con el reproductor
   oficial de YouTube y sin clave de API: la dirección la guarda Jellyfin, en el
   idioma de los metadatos de la biblioteca. Sin tráiler, la ficha queda igual.

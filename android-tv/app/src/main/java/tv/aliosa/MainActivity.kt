@@ -20,7 +20,7 @@ class MainActivity : Screen() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (!Prefs.loggedIn) {
+        if (!Prefs.loggedIn && !Prefs.disk) {
             startActivity(Intent(this, LoginActivity::class.java))
             finish()
             return
@@ -48,6 +48,7 @@ class MainActivity : Screen() {
         // CINE SERIES se decora con lo último añadido; si el PC está apagado, se queda el color
         imageJob = CoroutineScope(Dispatchers.Main).launch {
             try {
+                if (!Prefs.loggedIn) return@launch
                 val latest = Jellyfin.latest() ?: return@launch
                 Images.load(Jellyfin.backdropUrl(latest.id), findViewById<ImageView>(R.id.cineImage), 960)
             } catch (_: Exception) {

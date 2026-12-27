@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
@@ -53,13 +54,53 @@ class LoginActivity : Screen() {
             }
         }
         findViewById<TextView>(R.id.update).setOnClickListener { update() }
-        server.requestFocus()
+        findViewById<TextView>(R.id.disk).setOnClickListener { disk() }
+        // La primera vez, en el botón del disco: el servidor queda justo debajo
+        findViewById<View>(if (Prefs.loggedIn) R.id.server else R.id.disk).requestFocus()
     }
 
     override fun onResume() {
         super.onResume()
         findViewById<TextView>(R.id.update).text = "Versión ${Updater.installedName}  ·  " +
             if (Updater.allowed) "Buscar actualización" else "Permitir que se actualice sola"
+        showDisk()
+    }
+
+    private fun showDisk(problem: String = if (Prefs.disk && !Disk.allowed) Disk.explain() else "") {
+        findViewById<TextView>(R.id.disk).text =
+            if (Prefs.disk) "Películas de un disco USB: sí" else "Ver películas de un disco USB (sin servidor)"
+        findViewById<TextView>(R.id.diskStatus).apply {
+            text = problem
+            visibility = if (problem.isEmpty()) View.GONE else View.VISIBLE
+        }
+    }
+
+    private fun disk() {
+        when {
+            !Disk.allowed -> requestPermissions(arrayOf(Disk.permission), DISK)
+            Prefs.disk -> {
+                Prefs.disk = false
+                showDisk()
+            }
+            else -> useDisk()
+        }
+    }
+
+    private fun useDisk() {
+        Prefs.disk = true
+        showDisk()
+        // Sin servidor ya hay algo que ver: al inicio
+        if (!Prefs.loggedIn) {
+            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
+            finish()
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != DISK || grantResults.isEmpty()) return
+        if (Disk.allowed) useDisk()
+        else showDisk("Sin permiso no se puede leer el disco. Si no vuelve a preguntar: Ajustes → Aplicaciones → RIO TV → Permisos.")
     }
 
     private fun update() {
@@ -88,5 +129,9 @@ class LoginActivity : Screen() {
                 "No se pudo buscar. Prueba más tarde."
             }
         }
+    }
+
+    private companion object {
+        const val DISK = 1
     }
 }

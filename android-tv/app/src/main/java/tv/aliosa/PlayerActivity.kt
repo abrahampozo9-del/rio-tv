@@ -33,6 +33,7 @@ class PlayerActivity : Screen() {
     private var player: ExoPlayer? = null
     private var item: Item? = null
     private var movie: MoviePlayer? = null
+    private val onDisk get() = item?.let { Disk.owns(it.id) } == true
     private var liveNames: List<String> = emptyList()
     private var liveKeys: List<String> = emptyList()
     private var liveIds: List<String> = emptyList()
@@ -48,9 +49,16 @@ class PlayerActivity : Screen() {
     private val retryLive = Runnable { playLive() }
     private val liveTimeout = Runnable { liveFailed() }
     private val retryMovie = Runnable { player?.prepare() }
-    private val slowMovie = Runnable { showName("El wifi va lento. Sigue sola en un momento…", keep = true) }
+    private val slowMovie = Runnable {
+        showName(
+            if (onDisk) "El disco no responde. Mira que siga enchufado: la película seguirá sola."
+            else "El wifi va lento. Sigue sola en un momento…",
+            keep = true
+        )
+    }
     private var guideJob: Job? = null
     private var movieRetries = 0
+    private var unsupported = Convert.NOTHING // lo que falta en una película del disco, que ningún PC convierte
     private var convert = Convert.NOTHING // lo que se le ha pedido al PC que convierta
     private var inFront = false
     private var resumePlaying = false
@@ -138,13 +146,13 @@ class PlayerActivity : Screen() {
         showName("Preparando…", keep = true)
         CoroutineScope(Dispatchers.Main).launch {
             try {
-                val (url, session) = Jellyfin.playbackUrl(what, convert)
+                val (url, session) = Movies.playbackUrl(what, convert)
                 val p = player ?: return@launch
                 movie?.open(what, url, session)
                 // Si mientras tanto se ha salido con el botón de inicio, no debe sonar por detrás
                 if (inFront) p.play() else resumePlaying = true
             } catch (e: Exception) {
-                showName(Jellyfin.explain(e), keep = true)
+                showName(Movies.explain(what.id, e), keep = true)
             }
         }
     }
@@ -160,6 +168,8 @@ class PlayerActivity : Screen() {
             else -> null
         }
         when {
+            // Con un disco no hay PC que lo convierta
+            more != null && onDisk -> showName("Este aparato no sabe reproducir este vídeo.", keep = true)
             more != null && more > convert -> convertMovie(more)
             more == null && started && movieRetries < 5 -> {
                 movieRetries++
@@ -192,6 +202,10 @@ class PlayerActivity : Screen() {
                 missing(C.TRACK_TYPE_AUDIO) -> Convert.AUDIO
                 else -> return
             }
+            if (onDisk) {
+                unsupported = what
+                return
+            }
             // Después de que el reproductor acabe de avisar: cambiarle la película a medias lo confunde
             if (what > convert) handler.post { if (what > convert) convertMovie(what) }
         }
@@ -201,7 +215,11 @@ class PlayerActivity : Screen() {
                 Player.STATE_READY -> {
                     if (zapper == null) {
                         handler.removeCallbacks(slowMovie)
-                        showName("")
+                        when (unsupported) {
+                            Convert.NOTHING -> showName("")
+                            Convert.AUDIO -> showName("Este aparato no sabe reproducir el sonido de esta película.")
+                            Convert.ALL -> showName("Este aparato no sabe reproducir la imagen de esta película.", keep = true)
+                        }
                         findViewById<PlayerView>(R.id.player).useController = true
                         if (!started) reportStart()
                     }
@@ -347,7 +365,7 @@ class PlayerActivity : Screen() {
         val p = player ?: return
         val it = item ?: return
         stopReported = false
-        CoroutineScope(Dispatchers.Main).launch {
+        if (!onDisk) CoroutineScope(Dispatchers.Main).launch {
             Jellyfin.report(Jellyfin.Event.START, it.id, movie!!.sessionId, p.currentPosition * 10_000, !p.playWhenReady)
         }
         if (progressRunnable == null) startProgressReports()
@@ -371,6 +389,7 @@ class PlayerActivity : Screen() {
         if (!started || stopReported) return
         val ticks = p.currentPosition * 10_000
         savePosition(it, ticks)
+        if (onDisk) return
         val paused = !p.playWhenReady
         CoroutineScope(Dispatchers.Main).launch {
             Jellyfin.report(Jellyfin.Event.PROGRESS, it.id, movie!!.sessionId, ticks, paused)
@@ -451,12 +470,14 @@ class PlayerActivity : Screen() {
         stopReported = true
         val ticks = p.currentPosition * 10_000
         savePosition(it, ticks)
-        Jellyfin.reportStopped(it.id, movie!!.sessionId, ticks)
+        if (!onDisk) Jellyfin.reportStopped(it.id, movie!!.sessionId, ticks)
     }
 
     /** Copia en la tele de por dónde se iba, por si el servidor lo pierde. Al principio y al final no cuenta. */
     private fun savePosition(item: Item, ticks: Long) {
-        val total = item.runtimeTicks
+        // De un vídeo del disco, Android no siempre sabe cuánto dura; el reproductor sí
+        val total = item.runtimeTicks.takeIf { it > 0 } ?: ((player?.duration ?: 0).coerceAtLeast(0) * 10_000)
+        if (Disk.owns(item.id)) Prefs.saveDisk(item.id, System.currentTimeMillis(), total > 0 && ticks >= total / 10 * 9)
         Prefs.savePosition(item.id, if (total > 0 && ticks > total / 20 && ticks < total / 10 * 9) ticks else 0)
     }
 

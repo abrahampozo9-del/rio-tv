@@ -59,6 +59,17 @@ object Prefs {
     var lastCamera: Int
         get() = sp(App.ctx).getInt("lastCamera", 0)
         set(v) = sp(App.ctx).edit().putInt("lastCamera", v).apply()
+    /** Se enseñan las películas del disco USB. Se activa en «Servidor y cuenta». */
+    var disk: Boolean
+        get() = sp(App.ctx).getBoolean("disk", false)
+        set(v) = sp(App.ctx).edit().putBoolean("disk", v).apply()
+    /** De lo que hay en el disco no lleva la cuenta ningún servidor: cuándo se vio y si se terminó. */
+    fun diskTime(itemId: String): Long = sp(App.ctx).getLong("when_$itemId", 0)
+    fun diskSeen(itemId: String): Boolean = sp(App.ctx).getBoolean("seen_$itemId", false)
+    fun saveDisk(itemId: String, now: Long, finished: Boolean) = sp(App.ctx).edit().apply {
+        putLong("when_$itemId", now)
+        if (finished) putBoolean("seen_$itemId", true)
+    }.apply()
     var bigText: Boolean
         get() = sp(App.ctx).getBoolean("bigText", false)
         set(v) = sp(App.ctx).edit().putBoolean("bigText", v).apply()
@@ -419,7 +430,11 @@ object Images {
 
     private const val LIGHT = 0xFFE6EAF0.toInt()
 
-    private fun fetch(url: String, maxPx: Int): Bitmap? = try {
+    private fun fetch(url: String, maxPx: Int): Bitmap? = if (url.startsWith("content://")) try {
+        Disk.frame(url, maxPx)
+    } catch (_: Exception) {
+        null
+    } else try {
         val bytes = bytes(url)
         val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, size)

@@ -16,8 +16,8 @@ android {
         applicationId = "tv.aliosa"
         minSdk = 23
         targetSdk = 34
-        versionCode = 25
-        versionName = "3.8.1"
+        versionCode = 27
+        versionName = "3.9"
     }
 
     if (signingFile.exists()) {
@@ -56,4 +56,5 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-rtsp:1.4.1") // la cámara de casa
     implementation("androidx.media3:media3-ui:1.4.1")
     implementation("javazoom:jlayer:1.0.1") // el sonido MP2 de Telecinco; licencia LGPL
+    testImplementation("junit:junit:4.13.2")
 }

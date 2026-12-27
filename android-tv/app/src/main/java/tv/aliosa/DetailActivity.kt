@@ -37,7 +37,9 @@ class DetailActivity : Screen() {
             findViewById<TextView>(R.id.name).maxLines = 2
             findViewById<TextView>(R.id.overview).maxLines = 4
         }
-        Images.load(Jellyfin.backdropUrl(item.seriesId ?: item.id), findViewById(R.id.backdrop), 960)
+        CoroutineScope(Dispatchers.Main).launch {
+            Images.load(Movies.backdrop(item), findViewById(R.id.backdrop), 960)
+        }
         val play = findViewById<Button>(R.id.play)
         findViewById<RecyclerView>(R.id.episodes).layoutManager = LinearLayoutManager(this)
 
@@ -47,7 +49,8 @@ class DetailActivity : Screen() {
             showPosition()
             play.setOnClickListener { playItem(item) }
             play.requestFocus()
-            trailer = Trailer(findViewById(R.id.trailer))
+            // La dirección del tráiler la guarda el servidor: las del disco no tienen
+            if (!Disk.owns(item.id)) trailer = Trailer(findViewById(R.id.trailer))
         }
     }
 
@@ -58,9 +61,9 @@ class DetailActivity : Screen() {
         loadJob = CoroutineScope(Dispatchers.Main).launch {
             try {
                 if (item.type == "Series") {
-                    showEpisodes(Jellyfin.episodes(item.id))
+                    showEpisodes(Movies.episodes(item.id))
                 } else {
-                    item = Jellyfin.item(item.id)
+                    item = Movies.item(item.id)
                     showPosition()
                     Ready.soon(item)
                 }
@@ -69,7 +72,7 @@ class DetailActivity : Screen() {
             } catch (e: Exception) {
                 // Una película se puede intentar ver igual; una serie sin episodios no dice nada
                 if (item.type == "Series" && shownEpisodes == null) {
-                    findViewById<TextView>(R.id.overview).text = Jellyfin.explain(e)
+                    findViewById<TextView>(R.id.overview).text = Movies.explain(item.id, e)
                 }
             }
         }

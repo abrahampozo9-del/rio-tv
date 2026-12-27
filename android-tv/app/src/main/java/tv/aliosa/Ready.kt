@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import androidx.media3.common.MediaItem
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.CancellationException
@@ -25,7 +26,7 @@ class MoviePlayer(hidden: Boolean) {
     private val renderers = HdrRenderersFactory(App.ctx).also { it.hidden = hidden }
     private val cushion = Cushion().also { if (hidden) it.limit = HIDDEN_BYTES }
     val player: ExoPlayer = ExoPlayer.Builder(App.ctx, renderers)
-        .setMediaSourceFactory(LiveSources(dataSource).also { it.setLoadErrorHandlingPolicy(Patient { started }) })
+        .setMediaSourceFactory(LiveSources(DefaultDataSource.Factory(App.ctx, dataSource)).also { it.setLoadErrorHandlingPolicy(Patient { started }) })
         .setLoadControl(cushion)
         .build()
         .also { Subtitles.turnOff(it) }
@@ -35,7 +36,7 @@ class MoviePlayer(hidden: Boolean) {
         opened = movie.id to movie.positionTicks
         openedAt = SystemClock.elapsedRealtime()
         // Si la envía tal cual, un silencio largo es un corte; convertirla sí puede tardar en empezar
-        dataSource.setReadTimeoutMs(if (Jellyfin.isDirect(url)) 15_000 else 90_000)
+        dataSource.setReadTimeoutMs(if (Movies.isDirect(url)) 15_000 else 90_000)
         dataSource.setDefaultRequestProperties(
             if (url.startsWith(Prefs.server)) mapOf("Authorization" to Jellyfin.authHeader()) else emptyMap()
         )
@@ -77,10 +78,10 @@ object Ready {
             try {
                 if (!first) delay(SETTLE_MS) // la primera, nada más entrar
                 // De una serie, el episodio por el que se va
-                val next = if (item.type == "Series") upNext(Jellyfin.episodes(item.id)) ?: return@launch else item
+                val next = if (item.type == "Series") upNext(Movies.episodes(item.id)) ?: return@launch else item
                 if (movie?.has(next) == true) return@launch
-                val (url, session) = Jellyfin.playbackUrl(next)
-                if (!Jellyfin.isDirect(url)) return@launch // cargarla haría trabajar al PC para nada
+                val (url, session) = Movies.playbackUrl(next)
+                if (!Movies.isDirect(url)) return@launch // cargarla haría trabajar al PC para nada
                 (movie ?: MoviePlayer(hidden = true).also { movie = it }).open(next, url, session)
             } catch (e: CancellationException) {
                 throw e

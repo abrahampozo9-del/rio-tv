@@ -276,8 +276,9 @@ class OfficialPage(
               var r = v.getBoundingClientRect(), box = v;
               for (var p = v.parentElement; p && p !== document.body; p = p.parentElement) {
                 var q = p.getBoundingClientRect();
-                if (Math.abs(q.width - r.width) > r.width * 0.03 || Math.abs(q.height - r.height) > r.height * 0.03) break;
-                box = p;
+                if (q.width > r.width * 1.03 || q.height > r.height * 1.03) break;
+                // Entre medias puede haber alguno sin alto (el de los anuncios de Mediaset): se pasa por él
+                if (q.width > r.width * 0.97 && q.height > r.height * 0.97) box = p;
               }
               var x = (Math.max(r.left, 0) + Math.min(r.right, innerWidth)) / 2, y = (Math.max(r.top, 0) + Math.min(r.bottom, innerHeight)) / 2;
               var top = document.elementFromPoint(x, y);

@@ -32,5 +32,8 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: salida
+          name: web-${{ github.run_attempt }} # al relanzar, el de antes sigue ahí y con el mismo nombre fallaría
       - id: pages
         uses: actions/deploy-pages@v5
+        with:
+          artifact_name: web-${{ github.run_attempt }}

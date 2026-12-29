@@ -68,6 +68,9 @@ header { display: flex; align-items: center; gap: 12px; min-height: 44px; margin
 
 .viendo { position: sticky; top: 0; z-index: 2; background: var(--fondo); margin: 0 -16px 14px; padding: env(safe-area-inset-top) 16px 14px }
 .viendo .video { margin: 0 -16px; aspect-ratio: 16/9; background: #000; position: relative; display: grid }
+/* La página de la cadena: más alta que el vídeo, para llegar a sus botones */
+.viendo .video.web { aspect-ratio: auto; height: 62dvh }
+.oficial { width: 100%; height: 100%; border: 0; background: #000 }
 .viendo .info { display: grid; gap: 6px; padding-top: 12px }
 .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px }
 .fallo { display: grid; place-content: center; gap: 12px; padding: 16px; text-align: center }
@@ -105,4 +108,4 @@ section > h2 { margin: 18px 0 10px }
 .idioma, .ajustes label { display: grid; gap: 6px; color: var(--suave) }
 select, input { min-height: 50px; width: 100%; border-radius: 12px; border: 1px solid var(--linea); background: var(--tarjeta); color: var(--texto); padding: 0 14px; font-size: max(16px, 1rem) }
 .ajustes, .ajustes form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; max-width: 480px }
-@media (orientation: landscape) and (max-height: 500px) { .viendo { position: static } .viendo .video { max-height: 88dvh } }
+@media (orientation: landscape) and (max-height: 500px) { .viendo { position: static } .viendo .video { max-height: 88dvh } .viendo .video.web { height: 88dvh } }

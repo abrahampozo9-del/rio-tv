@@ -69,6 +69,10 @@ function lastChannel(sections) {
   return { section, channel: section.canales.find((c) => c.id === id) ?? section.canales[0] }
 }
 
+/** Mediaset prohíbe enseñar su web dentro de otra página; atresplayer y Pluto TV lo permiten. */
+const embeds = (channel) => /^https:\/\/(www\.atresplayer\.com|pluto\.tv)\//.test(channel.web ?? '')
+const inside = (channel) => channel.urls.length > 0 || embeds(channel)
+
 // ---- Pantallas ----
 
 /** `alive()` es falso cuando ya se ha ido a otra pantalla mientras llegaban los datos. */
@@ -83,7 +87,7 @@ async function home(alive) {
     if (!alive()) return
     const { section, channel } = lastChannel(sections), on = programme(channel)
     // Uno que solo está en su web no se puede poner aquí dentro: entonces, a la lista
-    if (channel.urls.length) tv.href = channelLink(section, channel)
+    if (inside(channel)) tv.href = channelLink(section, channel)
     tv.prepend(h('div', { class: 'logo' }, channel.nombre, image(channel.logo)), h('span', { class: 'directo-ya' }, 'EN DIRECTO'))
     tv.querySelector('.pie').append(h('b', {}, on?.title ?? channel.nombre), h('small', {}, on ? `${channel.nombre}  ·  hasta las ${hour(on.end)}` : 'Lo último que viste'), on ? bar(on.percent) : '')
     tv.after(h('a', { class: 'boton', href: '#/tv' }, 'Todos los canales'))
@@ -105,7 +109,7 @@ function installHint() {
 
 function channelCard(section, channel) {
   const on = programme(channel)
-  const outside = !channel.urls.length
+  const outside = !inside(channel)
   return h('a', { class: 'canal', href: outside ? channel.web : channelLink(section, channel), target: outside && '_blank', rel: outside && 'noopener' },
     h('div', { class: 'logo' }, channel.nombre, image(channel.logo)),
     h('div', { class: 'texto' }, h('b', {}, channel.nombre), h('small', {}, on?.title ?? (outside ? 'En su web oficial  ↗' : 'En directo')), on && bar(on.percent),
@@ -128,7 +132,7 @@ async function channel(alive, title, id) {
   const sections = await loadTele()
   if (!alive()) return
   const section = sections.find((s) => s.titulo === title)
-  const here = section?.canales.filter((c) => c.urls.length) ?? []
+  const here = section?.canales.filter(inside) ?? []
   const at = here.findIndex((c) => c.id === id)
   if (at < 0) { location.replace('#/tv'); return }
   const place = h('div', { class: 'video' }), info = h('div', { class: 'info' }), below = h('div', { class: 'canales' })
@@ -140,7 +144,8 @@ async function channel(alive, title, id) {
     const c = here[index], on = programme(c)
     localStorage.setItem('lastChannel', JSON.stringify([title, c.id]))
     history.replaceState(null, '', channelLink(section, c))
-    place.querySelector('.fallo')?.remove()
+    place.querySelector('.fallo, .oficial')?.remove()
+    place.classList.remove('web')
     info.replaceChildren(
       h('h2', {}, c.nombre), h('p', {}, on ? `${on.title}  ·  hasta las ${hour(on.end)}` : 'En directo'), on ? bar(on.percent) : '',
       on?.next ? h('small', {}, `Después: ${on.next[2]}`) : '',
@@ -152,7 +157,12 @@ async function channel(alive, title, id) {
       card.addEventListener('click', (e) => { e.preventDefault(); show(n); scrollTo({ top: 0, behavior: 'smooth' }) })
       return card
     }))
-    live(c, place, () => place.append(h('div', { class: 'fallo' }, h('p', {}, `${c.nombre} no está emitiendo ahora.`),
+    const official = () => {
+      place.classList.add('web')
+      place.append(h('iframe', { class: 'oficial', src: c.web, title: c.nombre, allow: 'autoplay; fullscreen; encrypted-media; picture-in-picture', allowfullscreen: true }))
+    }
+    if (!c.urls.length) { close(); official(); return }
+    live(c, place, () => embeds(c) ? official() : place.append(h('div', { class: 'fallo' }, h('p', {}, `${c.nombre} no está emitiendo ahora.`),
       c.web ? h('a', { class: 'boton claro', href: c.web, target: '_blank', rel: 'noopener' }, 'Verlo en su web oficial') : '')))
   }
   show(at)

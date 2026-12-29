@@ -9,6 +9,7 @@ App para Android TV y Chromecast con Google TV que junta en un solo sitio la tel
 - **CÁMARA:** las cámaras de tu red local por RTSP, sin pasar por internet.
 - **Se actualiza sola** desde las [versiones publicadas aquí](https://github.com/abrahampozo9-del/rio-tv/tree/descargas), cuando nadie la está usando.
 - **Letra normal o grande**, a elegir en AJUSTES.
+- **En el iPhone:** una [versión web](https://abrahampozo9-del.github.io/rio-tv/) que se añade a la pantalla de inicio desde Safari. Cómo funciona, en [web/README.md](web/README.md).
 
 ## Qué necesitas
 

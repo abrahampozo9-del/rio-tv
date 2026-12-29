@@ -9,6 +9,8 @@ atrás; viendo la TV, arriba/abajo cambia de canal).
 Antes se llamaba Aliosa TV: el identificador interno sigue siendo `tv.aliosa`
 para que las versiones nuevas se instalen encima de las anteriores.
 
+La versión para el iPhone está en `web/` (ver su README).
+
 Solo código y documentación en este repositorio: nunca películas, música
 ni contraseñas. El contenido vive en el PC.
 

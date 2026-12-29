@@ -1,0 +1,5 @@
+{
+  "name": "RIO TV", "short_name": "RIO TV", "lang": "es", "start_url": "./", "scope": "./", "display": "standalone",
+  "background_color": "#0A0D13", "theme_color": "#0A0D13",
+  "icons": [{ "src": "icono-180.png", "sizes": "180x180", "type": "image/png" }, { "src": "icono-512.png", "sizes": "512x512", "type": "image/png" }]
+}

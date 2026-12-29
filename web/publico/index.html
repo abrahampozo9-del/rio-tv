@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>RIO TV</title>
+  <meta name="theme-color" content="#0A0D13">
+  <meta name="robots" content="noindex">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="RIO TV">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icono-180.png">
+  <link rel="icon" href="icono-180.png">
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+  <main id="pantalla"></main>
+  <!-- Uno solo y siempre el mismo: Safari solo deja empezar con sonido si se le pide durante el toque -->
+  <section id="reproductor" hidden>
+    <div class="arriba"><button id="cerrar" class="redondo" aria-label="Cerrar">✕</button><span id="viendo"></span></div>
+    <video id="video" controls playsinline x-webkit-airplay="allow"></video>
+    <p id="aviso" role="status"></p>
+  </section>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

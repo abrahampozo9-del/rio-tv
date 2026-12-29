@@ -1,0 +1,36 @@
+# Publica la versión web (iPhone) en GitHub Pages. Solo en el repositorio público: en el privado no hace nada.
+name: Versión web
+on:
+  push:
+    branches: [main]
+    paths: ['web/**', 'android-tv/app/src/main/java/tv/aliosa/**', '.github/workflows/web.yml']
+  schedule:
+    - cron: '23 3,9,15,21 * * *' # la guía de la tele cambia cada día
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: web
+jobs:
+  publicar:
+    if: github.repository == 'abrahampozo9-del/rio-tv'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node --test
+        working-directory: web
+      - run: node web/preparar.mjs salida
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: salida
+      - id: pages
+        uses: actions/deploy-pages@v5

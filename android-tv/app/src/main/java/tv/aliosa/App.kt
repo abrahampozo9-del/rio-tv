@@ -7,6 +7,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         ctx = applicationContext
+        Tunnel.start(this)
         Updater.start(this)
         Reports.start(this)
     }

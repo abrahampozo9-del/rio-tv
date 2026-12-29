@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="200dp" android:layout_marginBottom="14dp"
+    android:background="@drawable/tile_camara" android:focusable="true" android:foreground="@drawable/tile_border">
+    <!-- De tipo textura para que respete las esquinas redondas y puedan verse varias a la vez -->
+    <androidx.media3.ui.PlayerView android:id="@+id/preview" android:layout_width="match_parent"
+        android:layout_height="match_parent" android:focusable="false" app:resize_mode="zoom"
+        app:shutter_background_color="@android:color/transparent" app:surface_type="texture_view"
+        app:use_controller="false" />
+    <!-- Tapa el vídeo mientras no hay imagen -->
+    <FrameLayout android:id="@+id/cameraCover" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:background="@drawable/tile_camara">
+        <ImageView android:layout_width="56dp" android:layout_height="56dp" android:layout_gravity="center"
+            android:contentDescription="@null" android:src="@drawable/ic_camara" />
+    </FrameLayout>
+    <TextView android:id="@+id/cameraName" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_gravity="bottom" android:background="@drawable/scrim_text" android:ellipsize="end"
+        android:maxLines="2" android:paddingStart="24dp" android:paddingEnd="24dp" android:paddingTop="28dp"
+        android:paddingBottom="18dp" android:textSize="20sp" style="@style/Titulo" />
+</FrameLayout>

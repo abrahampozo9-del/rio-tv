@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- «Reproducir»: blanco, porque aquí no hay foco que lo señale -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true"><shape><corners android:radius="100dp" /><solid android:color="#C9D1DC" /></shape></item>
+    <item><shape><corners android:radius="100dp" /><solid android:color="#FFFFFF" /></shape></item>
+</selector>

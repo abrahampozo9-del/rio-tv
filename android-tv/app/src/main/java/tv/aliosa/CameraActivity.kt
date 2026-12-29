@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
@@ -131,6 +132,24 @@ class CameraActivity : Screen() {
         super.onStop()
     }
 
+    /** En el móvil, tocar la imagen hace lo que OK en el mando y deslizar el dedo, lo que arriba y abajo. */
+    private val touch by lazy {
+        Phone.Touch(this, ::showMenu) { if (cameras.size > 1) watch((index + it + cameras.size) % cameras.size) }
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (!Phone.on) return super.dispatchTouchEvent(event)
+        if (listOf(form, picker, menu).none { it.visibility == View.VISIBLE }) {
+            touch.detector.onTouchEvent(event)
+            return super.dispatchTouchEvent(event)
+        }
+        if (menu.visibility == View.VISIBLE && event.action == MotionEvent.ACTION_UP) {
+            val top = IntArray(2).also { menu.getLocationInWindow(it) }[1]
+            if (event.y < top) menu.visibility = View.GONE // tocar fuera del menú lo cierra
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val down = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
         val step = when (event.keyCode) {
@@ -186,6 +205,7 @@ class CameraActivity : Screen() {
     }
 
     private fun showMenu() {
+        if (Phone.on) message(null) // van en el mismo sitio
         menu.removeAllViews()
         val options = cameras.mapIndexed { i, c -> c.name to { watch(i) } } +
             ("Cambiar datos" to { showForm(index, "") }) + ("+ Añadir cámara" to { showForm(cameras.size, "") })
@@ -323,7 +343,7 @@ class CameraActivity : Screen() {
                 }
                 seen = true
                 handler.removeCallbacks(stalled)
-                message(cameras[index].name + if (cameras.size > 1) "   ▲ ▼ para cambiar de cámara" else "")
+                message(cameras[index].name + if (cameras.size > 1) Phone.text("   ▲ ▼ para cambiar de cámara", "  ·  Toca para cambiar de cámara") else "")
                 handler.postDelayed(hideName, 4000)
             } else if (state == Player.STATE_BUFFERING) {
                 // Con mal wifi la cámara puede callarse sin que conste ningún fallo
@@ -340,7 +360,7 @@ class CameraActivity : Screen() {
     }
 
     private fun unavailable() =
-        message("No se puede ver ${cameras[index].name}. Sigo intentándolo. Pulsa OK para revisar sus datos.")
+        message("No se puede ver ${cameras[index].name}. Sigo intentándolo. ${Phone.text("Pulsa OK", "Toca la pantalla")} para revisar sus datos.")
 
     private fun failed(error: PlaybackException) {
         handler.removeCallbacks(stalled)

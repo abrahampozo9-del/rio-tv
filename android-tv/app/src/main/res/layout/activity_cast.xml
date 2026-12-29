@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solo sale en el móvil: elegir el Chromecast y el mando de lo que se ve en él (CastActivity) -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+<ScrollView
+    android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true" android:scrollbars="none">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical"
+        android:orientation="vertical" android:padding="28dp">
+        <TextView android:id="@+id/castTitle" style="@style/Titulo" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textSize="28sp" />
+        <TextView android:id="@+id/castStatus" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="10dp" android:lineSpacingMultiplier="1.2" android:text="Buscando Chromecast en este wifi…"
+            android:textColor="@color/texto_suave" android:textSize="17sp" />
+        <TextView android:id="@+id/castPicture" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="10dp" android:textColor="@color/texto_medio" android:textSize="17sp" android:visibility="gone" />
+        <ProgressBar android:id="@+id/castLoading" android:layout_width="36dp" android:layout_height="36dp" android:layout_marginTop="20dp" />
+        <LinearLayout android:id="@+id/castDevices" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+        <LinearLayout android:id="@+id/castControls" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="10dp" android:orientation="vertical" android:visibility="gone">
+            <SeekBar android:id="@+id/bar" android:layout_width="match_parent" android:layout_height="48dp" android:contentDescription="Por dónde va" />
+            <RelativeLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+                <TextView android:id="@+id/castNow" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:textColor="@color/texto_medio" android:textSize="15sp" />
+                <TextView android:id="@+id/castTotal" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_alignParentEnd="true" android:textColor="@color/texto_medio" android:textSize="15sp" />
+            </RelativeLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="18dp"
+                android:gravity="center" android:orientation="horizontal">
+                <ImageButton android:id="@+id/castBack" android:layout_width="64dp" android:layout_height="64dp"
+                    android:background="@drawable/button_bg" android:contentDescription="Diez segundos atrás" android:src="@drawable/ic_atras" />
+                <ImageButton android:id="@+id/castPlay" android:layout_width="80dp" android:layout_height="80dp" android:layout_marginHorizontal="26dp"
+                    android:background="@drawable/button_bg" android:contentDescription="Pausa" android:src="@drawable/ic_pausa" />
+                <ImageButton android:id="@+id/castForward" android:layout_width="64dp" android:layout_height="64dp"
+                    android:background="@drawable/button_bg" android:contentDescription="Diez segundos adelante" android:src="@drawable/ic_adelante" />
+            </LinearLayout>
+        </LinearLayout>
+        <Button android:id="@+id/castLighten" style="@style/Boton" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="30dp" android:text="Va a tirones: bajar calidad" android:visibility="gone" />
+        <Button android:id="@+id/castStop" style="@style/Boton" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="12dp" android:text="Quitar de la tele" android:visibility="gone" />
+    </LinearLayout>
+</ScrollView>
+<View android:id="@+id/castDark" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@android:color/black"
+    android:contentDescription="Toca para encender la pantalla" android:visibility="gone" />
+</FrameLayout>

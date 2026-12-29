@@ -47,4 +47,16 @@ class VideoNameTest {
         assertFalse(Disk.isMovie("\$RECYCLE.BIN/x.mkv"))
         assertFalse(Disk.isMovie(".Trashes/x.mkv"))
     }
+
+    @Test fun `en el movil solo lo que parece una pelicula`() {
+        val film = 100 * 60_000L
+        assertTrue(Disk.isDownloaded("Download/Dune (2021).mkv", film, 0))
+        assertTrue(Disk.isDownloaded("Movies/Telegram/La casa 1x02.mp4", 42 * 60_000L, 0))
+        assertTrue(Disk.isDownloaded("Download/Dune.mkv", 0, 4_000_000_000))
+        assertFalse(Disk.isDownloaded("Download/recorte.mp4", 0, 5_000_000))
+        assertFalse(Disk.isDownloaded("Download/anuncio.mp4", 60_000, 900_000_000))
+        assertFalse(Disk.isDownloaded("DCIM/Camera/VID_1.mp4", film, 0))
+        assertFalse(Disk.isDownloaded("Movies/Screenrecorder/x.mp4", film, 0))
+        assertFalse(Disk.isDownloaded("Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Video/x.mp4", film, 0))
+    }
 }

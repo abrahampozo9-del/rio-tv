@@ -6,8 +6,11 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -30,7 +33,7 @@ class LiveActivity : Screen() {
     /** Con la lista delante, el programa y su raya se ponen al día solos. */
     private val minute = object : Runnable {
         override fun run() {
-            focused?.let { showProgramme(it) }
+            showNow()
             clock.postDelayed(this, 60_000)
         }
     }
@@ -40,7 +43,7 @@ class LiveActivity : Screen() {
         setContentView(R.layout.activity_live)
         opened = savedInstanceState != null
         // Alto fijo: así la lista no salta cuando un canal no tiene programación
-        findViewById<View>(R.id.header).layoutParams.height = textDp(152)
+        if (!Phone.on) findViewById<View>(R.id.header).layoutParams.height = textDp(152)
         val list = findViewById<RecyclerView>(R.id.rows)
         list.layoutManager = RowsLayoutManager(this)
         list.isFocusable = false
@@ -52,6 +55,10 @@ class LiveActivity : Screen() {
         clock.postDelayed(minute, 60_000)
         // La app puede quedarse abierta días con la tele en reposo: la lista se renueva
         if (rows.isNotEmpty() && SystemClock.elapsedRealtime() - loadedAt > RELOAD_MS) rows = emptyList()
+        if (Phone.on && rows.isNotEmpty()) {
+            showNow()
+            return
+        }
         if (rows.isNotEmpty()) {
             // Se vuelve de ver la tele: el foco va al canal que se estaba viendo
             val last = lastSpot()?.let { rows[it.row].cards[it.card].value }
@@ -79,10 +86,10 @@ class LiveActivity : Screen() {
             status.visibility = View.GONE
             findViewById<View>(R.id.loading).visibility = View.GONE
             show()
-            if (!opened) lastSpot()?.let { play(it) }
+            if (!opened && !Phone.on) lastSpot()?.let { play(it) }
             opened = true
             Guide.load()
-            focused?.let { showProgramme(it) }
+            showNow()
         }
     }
 
@@ -105,9 +112,10 @@ class LiveActivity : Screen() {
     private fun fill(all: List<Section>) {
         val pairs = all.flatMap { section ->
             val cards = section.channels.map { Card(it.name, Live.label(it), it.logo, 0, it) }
-            val lines = if (section.title == Live.FAVOURITES) cards.chunked(PER_LINE) else listOf(cards)
+            val lines = if (section.title == Live.FAVOURITES) cards.chunked(if (Phone.on) 1 else PER_LINE) else listOf(cards)
+            val layout = if (Phone.on && section.title == Live.FAVOURITES) R.layout.card_channel_line else R.layout.card_channel
             lines.mapIndexed { i, line ->
-                Row(if (i == 0) section.title else null, line, R.layout.card_channel) to section
+                Row(if (i == 0) section.title else null, line, layout) to section
             }
         }
         rows = pairs.map { it.first }
@@ -115,6 +123,10 @@ class LiveActivity : Screen() {
     }
 
     private fun show() {
+        if (Phone.on) {
+            showPhone()
+            return
+        }
         val spot = lastSpot() ?: Spot(0, 0)
         val list = findViewById<RecyclerView>(R.id.rows)
         list.adapter = RowsAdapter(rows, spot, { _, card ->
@@ -122,6 +134,31 @@ class LiveActivity : Screen() {
             showProgramme(card.value)
         }) { row, card -> play(Spot(rows.indexOfFirst { it === row }, row.cards.indexOf(card))) }
         list.scrollToPosition(spot.row)
+    }
+
+    private fun showNow() {
+        if (Phone.on) (findViewById<RecyclerView>(R.id.rows).adapter as? RowsAdapter)?.refreshProgrammes()
+        else focused?.let { showProgramme(it) }
+    }
+
+    /** En el móvil cada canal dice qué echa, y arriba hay un botón por categoría para ir a ella. */
+    private fun showPhone() {
+        val list = findViewById<RecyclerView>(R.id.rows)
+        list.adapter = RowsAdapter(rows, null) { row, card ->
+            play(Spot(rows.indexOfFirst { it === row }, row.cards.indexOf(card)))
+        }
+        val bar = findViewById<ViewGroup>(R.id.sections)
+        bar.removeAllViews()
+        rows.forEachIndexed { i, row ->
+            if (row.title == null) return@forEachIndexed
+            val button = layoutInflater.inflate(R.layout.button_option, bar, false) as Button
+            button.text = row.title
+            button.setOnClickListener {
+                list.stopScroll()
+                (list.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(i, 0)
+            }
+            bar.addView(button)
+        }
     }
 
     /** Dónde está el último canal visto, en la misma lista desde la que se vio si aún existe. */

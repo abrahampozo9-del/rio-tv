@@ -68,15 +68,34 @@ object Prefs {
     var disk: Boolean
         get() = sp(App.ctx).getBoolean("disk", false)
         set(v) = sp(App.ctx).edit().putBoolean("disk", v).apply()
+    // En el móvil la lista es más larga (el Chromecast), así que lleva su propia respuesta y se pregunta una vez a todos
+    private val SHARE get() = Phone.text("share2", "shareCast")
+    private val ASK get() = Phone.text("askShare", "askShareCast")
     /** Si ha aceptado compartir datos técnicos (Reports), y si hay que preguntárselo al llegar al inicio. */
     var share: Boolean
-        get() = sp(App.ctx).getBoolean("share2", false)
-        set(v) = sp(App.ctx).edit().putBoolean("share2", v).remove("share").apply()
+        get() = sp(App.ctx).getBoolean(SHARE, false)
+        set(v) = sp(App.ctx).edit().putBoolean(SHARE, v).remove("share").apply()
     /** Aceptó la lista de la 3.10, que era más corta: hay que volver a preguntar. */
     val sharedBefore: Boolean get() = sp(App.ctx).getBoolean("share", false)
     var askShare: Boolean
-        get() = sp(App.ctx).getBoolean("askShare", false)
-        set(v) = sp(App.ctx).edit().putBoolean("askShare", v).apply()
+        get() = sp(App.ctx).getBoolean(ASK, Phone.on)
+        set(v) = sp(App.ctx).edit().putBoolean(ASK, v).apply()
+    /** El PC al que lleva la conexión privada (Tunnel) y el usuario con el que se entra en él. */
+    var privatePc: String
+        get() = sp(App.ctx).getString("privatePc", "")!!
+        set(v) = sp(App.ctx).edit().putString("privatePc", v).apply()
+    var privateUser: String
+        get() = sp(App.ctx).getString("privateUser", "")!!
+        set(v) = sp(App.ctx).edit().putString("privateUser", v).apply()
+    /** La calidad (Playable.castProfile) que aguantó cada Chromecast. A la semana se vuelve a probar con la mejor. */
+    fun castQuality(device: String): Int =
+        if (System.currentTimeMillis() - sp(App.ctx).getLong("castAt_$device", 0) in 0..7 * 24 * 3600_000L) sp(App.ctx).getInt("cast_$device", 0) else 0
+    fun saveCastQuality(device: String, quality: Int) =
+        sp(App.ctx).edit().putInt("cast_$device", quality).putLong("castAt_$device", System.currentTimeMillis()).apply()
+    /** En el móvil, ya se preguntó si puede ver los vídeos guardados. */
+    var askedVideos: Boolean
+        get() = sp(App.ctx).getBoolean("askedVideos", false)
+        set(v) = sp(App.ctx).edit().putBoolean("askedVideos", v).apply()
     var lastExit: Long
         get() = sp(App.ctx).getLong("lastExit", 0)
         set(v) = sp(App.ctx).edit().putLong("lastExit", v).apply()
@@ -222,7 +241,7 @@ object Jellyfin {
     }
 
     fun authHeader(t: String? = Prefs.token): String {
-        val base = "MediaBrowser Client=\"Aliosa TV\", Device=\"Chromecast\", " +
+        val base = "MediaBrowser Client=\"Aliosa TV\", Device=\"${Phone.text("Chromecast", "Movil")}\", " +
             "DeviceId=\"${Prefs.deviceId}\", Version=\"2\""
         return if (t.isNullOrEmpty()) base else "$base, Token=\"$t\""
     }
@@ -464,6 +483,71 @@ object Jellyfin {
         "${Prefs.server}/$kind/${item.id}/stream?static=true" to sessionId
     }
 
+    /** Lo mismo para un Chromecast, que lo pide a este móvil (CastServer): siempre por trozos, y convertido si hace falta. */
+    suspend fun castUrl(item: Item, quality: Int = 0, audio: Int? = null): Pair<String, String> = withContext(Dispatchers.IO) {
+        val body = JSONObject()
+            .put("UserId", Prefs.userId ?: throw RuntimeException("Sin sesión"))
+            .put("DeviceProfile", Playable.castProfile(quality))
+            .put("StartTimeTicks", item.positionTicks).put("IsPlayback", true).put("MediaSourceId", item.id)
+            .put("SubtitleStreamIndex", -1).put("EnableDirectPlay", false).put("EnableDirectStream", false)
+        if (audio != null) body.put("AudioStreamIndex", audio)
+        val res = JSONObject(request("POST", "/Items/${item.id}/PlaybackInfo", body))
+        val path = res.optJSONArray("MediaSources")?.optJSONObject(0)?.optString("TranscodingUrl").orEmpty()
+        if (path.isEmpty()) throw IOException("El PC no puede convertirla")
+        Prefs.server + path.replace(Regex("&Subtitle(StreamIndex|Method)=[^&]*"), "") to res.optString("PlaySessionId", "")
+    }
+
+    private const val TEST_BYTES = 3_000_000
+
+    /** A cuántos bits por segundo llega ahora lo del PC. Tarda tres segundos como mucho; si no llega nada, 0. */
+    suspend fun speed(): Long = withContext(Dispatchers.IO) {
+        val conn = URL("${Prefs.server}/Playback/BitrateTest?Size=$TEST_BYTES").openConnection() as HttpURLConnection
+        try {
+            conn.connectTimeout = 5_000
+            conn.readTimeout = 3_000
+            conn.setRequestProperty("Authorization", authHeader())
+            conn.setRequestProperty("Accept-Encoding", "identity")
+            val buffer = ByteArray(32 * 1024)
+            var bytes = 0L
+            conn.inputStream.use { from ->
+                // Al principio la conexión aún está cogiendo velocidad: eso no cuenta
+                var began = System.nanoTime()
+                var warm = 0L
+                while (true) {
+                    val n = from.read(buffer)
+                    if (n < 0) break
+                    bytes += n
+                    if (warm == 0L && bytes >= TEST_BYTES / 4) {
+                        warm = bytes
+                        began = System.nanoTime()
+                    }
+                    if (System.nanoTime() - began > 3_000_000_000) break
+                }
+                (bytes - warm) * 8 * 1_000_000_000 / (System.nanoTime() - began).coerceAtLeast(1)
+            }
+        } catch (_: IOException) {
+            0
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /** La primera pista de sonido en alguno de esos idiomas. Null si no hay. */
+    suspend fun audioTrack(itemId: String, languages: List<String>): Int? = withContext(Dispatchers.IO) {
+        val uid = Prefs.userId ?: throw RuntimeException("Sin sesión")
+        val streams = JSONObject(request("GET", "/Users/$uid/Items/$itemId")).optJSONArray("MediaStreams") ?: JSONArray()
+        val wanted = languages.map(::threeLetters)
+        (0 until streams.length()).map { streams.getJSONObject(it) }
+            .firstOrNull { it.optString("Type") == "Audio" && threeLetters(it.optString("Language")) in wanted }?.optInt("Index")
+    }
+
+    /** «es», «es-ES» y «spa» son lo mismo. */
+    private fun threeLetters(language: String) = try {
+        Locale.forLanguageTag(language).isO3Language.ifEmpty { language }
+    } catch (_: java.util.MissingResourceException) {
+        language
+    }
+
     /** El archivo tal cual, sin que el PC tenga que convertir nada. */
     fun isDirect(url: String) = url.contains("static=true", ignoreCase = true)
 
@@ -511,7 +595,7 @@ object Jellyfin {
     /** El fallo, dicho de forma que se sepa qué hacer. */
     fun explain(e: Exception): String =
         if (e.message == "HTTP 401") "La sesión ha caducado. Vuelve al inicio y entra otra vez en «Ajustes»."
-        else "No se pudo conectar con el PC. Revisa que esté encendido y en la misma red. (${e.message})"
+        else "No se pudo conectar con el PC. Revisa que esté encendido${if (Tunnel.on) "" else " y " + Phone.text("en la misma red", "que Tailscale esté activado en el móvil")}. (${e.message})"
 }
 
 object Images {

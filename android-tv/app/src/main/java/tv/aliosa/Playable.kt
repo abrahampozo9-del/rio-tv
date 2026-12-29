@@ -17,6 +17,15 @@ object Playable {
     // Con margen sobre el Blu-ray 4K más pesado: convertir quita el 4K, el HDR y el Dolby Vision
     private const val MAX_BITRATE = 120_000_000
     private const val CONVERTED_BITRATE = 20_000_000
+    // Fuera de casa manda la subida del internet donde está el PC. De sobra para 1080p en un móvil
+    private const val AWAY_BITRATE = 8_000_000
+
+    /** El móvil llega al PC por Tailscale, que da direcciones 100.64.x.x a 100.127.x.x y nombres .ts.net. */
+    fun isAway(server: String): Boolean {
+        val host = server.substringAfter("://").substringBefore("/").substringBefore(":").lowercase()
+        val parts = host.split(".").map { it.toIntOrNull() ?: -1 }
+        return host.endsWith(".ts.net") || (parts.size == 4 && parts[0] == 100 && parts[1] in 64..127)
+    }
 
     /** Códecs de sonido con los nombres de Jellyfin. Los de Dolby y DTS dependen de la tele o de la barra de sonido. */
     fun audioCodecs(): List<String> {
@@ -38,11 +47,17 @@ object Playable {
     }
 
     /** El perfil que se le manda a Jellyfin. */
-    fun profile(convert: Convert, audio: List<String>, surround51: Boolean = false): JSONObject {
+    fun profile(
+        convert: Convert, audio: List<String>, surround51: Boolean = false, away: Boolean = Phone.on && (Tunnel.on || isAway(Prefs.server))
+    ): JSONObject {
         // Si solo falla el sonido, el vídeo va tal cual (hevc); el primer códec es al que se convierte
         val surround = if (convert == Convert.NOTHING && "ac3" in audio) "ac3,aac" else "aac"
         val profile = JSONObject()
-            .put("MaxStreamingBitrate", if (convert == Convert.ALL) CONVERTED_BITRATE else MAX_BITRATE)
+            .put("MaxStreamingBitrate", when {
+                away -> AWAY_BITRATE
+                convert == Convert.ALL -> CONVERTED_BITRATE
+                else -> MAX_BITRATE
+            })
             .put("DirectPlayProfiles", JSONArray().put(
                 JSONObject().put("Type", "Video")
                     .put("Container", "mp4,mkv,m4v,mov,webm,ts")
@@ -63,13 +78,50 @@ object Playable {
                     .put("Protocol", "http").put("AudioCodec", "mp3").put("Context", "Streaming")
             ))
         // Un PC normal no convierte 4K a la velocidad a la que se ve
-        if (convert == Convert.ALL) profile.put("CodecProfiles", JSONArray().put(
+        if (convert == Convert.ALL || away) profile.put("CodecProfiles", JSONArray().put(
             JSONObject().put("Type", "Video").put("Codec", "h264").put("Conditions", JSONArray().put(
                 JSONObject().put("Condition", "LessThanEqual").put("Property", "Width")
                     .put("Value", "1920").put("IsRequired", false)
             ))
         ))
         return profile
+    }
+
+    /** La calidad, dicha para quien mira: «1080p (Full HD) · 8 Mbps». Por el ancho, que las películas apaisadas tienen menos alto. */
+    fun picture(width: Int, bits: Long = 0, hdr: Boolean = false): String {
+        val size = when {
+            width > 1920 -> "4K"
+            width > 1280 -> "1080p (Full HD)"
+            width > 1024 -> "720p (HD)"
+            else -> "sin HD"
+        }
+        return size + (if (hdr) " con HDR" else "") + if (bits < 1_000_000) "" else " · ${(bits + 500_000) / 1_000_000} Mbps"
+    }
+
+    /** Las calidades para el Chromecast, de más a menos: bits por segundo, ancho y alto. Si va a tirones se baja a la siguiente. */
+    private val CAST = listOf(Triple(AWAY_BITRATE, 1920, 1080), Triple(4_000_000, 1280, 720), Triple(2_000_000, 1280, 720))
+    val worstCast get() = CAST.lastIndex
+
+    /** La calidad que aguanta una conexión de tantos bits por segundo, con holgura para los bajones. Si no se sabe (0), la de en medio. */
+    fun castFor(speed: Long): Int = if (speed <= 0) 1 else CAST.indexOfFirst { it.first * 3L / 2 <= speed }.let { if (it < 0) CAST.lastIndex else it }
+
+    /** Lo que entiende hasta el Chromecast más viejo: H.264 a 1080p, 30 imágenes por segundo, sin HDR y con sonido estéreo. */
+    fun castProfile(quality: Int = 0): JSONObject {
+        fun limit(what: String, how: String, value: String) =
+            JSONObject().put("Condition", how).put("Property", what).put("Value", value).put("IsRequired", false)
+        val (bitrate, width, height) = CAST[quality.coerceIn(CAST.indices)]
+        return JSONObject().put("MaxStreamingBitrate", bitrate).put("DirectPlayProfiles", JSONArray())
+            .put("TranscodingProfiles", JSONArray().put(
+                JSONObject().put("Type", "Video").put("Container", "ts").put("Protocol", "hls").put("VideoCodec", "h264")
+                    .put("AudioCodec", "aac").put("MaxAudioChannels", "2").put("Context", "Streaming")
+            ))
+            .put("CodecProfiles", JSONArray().put(
+                JSONObject().put("Type", "Video").put("Codec", "h264").put("Conditions", JSONArray()
+                    .put(limit("Width", "LessThanEqual", "$width")).put(limit("Height", "LessThanEqual", "$height"))
+                    .put(limit("VideoLevel", "LessThanEqual", "41")).put(limit("VideoFramerate", "LessThanEqual", "30"))
+                    .put(limit("VideoBitDepth", "LessThanEqual", "8")).put(limit("VideoRangeType", "EqualsAny", "SDR"))
+                    .put(limit("VideoProfile", "EqualsAny", "high|main|baseline|constrained baseline")))
+            ))
     }
 
     /** El número que da Jellyfin a la pista de sonido que ocupa ese puesto en el archivo. */

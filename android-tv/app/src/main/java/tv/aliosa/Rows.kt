@@ -97,12 +97,15 @@ class RowsAdapter(
     /** Por qué tarjeta iba cada fila, para encontrarla igual al volver a ella. */
     private val lastCard = mutableMapOf<Int, Int>()
 
+    private val shownRows = mutableSetOf<Holder>()
+
     /** Las filas comparten las tarjetas que salen de la pantalla en vez de crear otras. */
     private val pool = RecyclerView.RecycledViewPool().apply {
         rows.map { it.layout }.distinct().forEach { setMaxRecycledViews(it, 16) }
     }
 
     class Holder(v: View, pool: RecyclerView.RecycledViewPool) : RecyclerView.ViewHolder(v) {
+        var row = 0
         val label: TextView = v.findViewById(R.id.label)
         val cards: RecyclerView = v.findViewById<RecyclerView>(R.id.cards).apply {
             layoutManager = CardsLayoutManager(v.context)
@@ -119,6 +122,8 @@ class RowsAdapter(
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val row = rows[position]
+        holder.row = position
+        shownRows += holder
         holder.label.text = row.title
         holder.label.visibility = if (row.title == null) View.GONE else View.VISIBLE
         val start = focus?.takeIf { it.row == position }?.card ?: -1
@@ -128,8 +133,21 @@ class RowsAdapter(
             onFocus(r, c)
         }, onClick)
         val seen = maxOf(start, lastCard[position] ?: 0)
-        if (seen > 0) holder.cards.scrollToPosition(seen)
+        if (seen > 0) {
+            if (Phone.on) (holder.cards.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(seen, 0)
+            else holder.cards.scrollToPosition(seen)
+        }
     }
+
+    /** Con el dedo no hay foco: se recuerda hasta dónde se había deslizado la fila. */
+    override fun onViewRecycled(holder: Holder) {
+        shownRows -= holder
+        if (Phone.on) lastCard[holder.row] = (holder.cards.layoutManager as LinearLayoutManager)
+            .findFirstCompletelyVisibleItemPosition().coerceAtLeast(0)
+    }
+
+    /** Pone al día lo que echan en los canales a la vista, sin mover nada. */
+    fun refreshProgrammes() = shownRows.forEach { it.cards.adapter?.run { notifyItemRangeChanged(0, itemCount, PROGRAMME) } }
 
     /** En la tele, bajando muy deprisa, alguna fila volvía a la pantalla sin sus tarjetas: se vuelven a colocar. */
     override fun onViewAttachedToWindow(holder: Holder) {
@@ -150,6 +168,7 @@ class CardAdapter(
         val name: TextView = v.findViewById(R.id.name)
         val bigName: TextView? = v.findViewById(R.id.bigName)
         val progress: ProgressBar? = v.findViewById(R.id.progress)
+        val programme: TextView? = v.findViewById(R.id.programme) // solo en el móvil: en la tele lo dice la cabecera
     }
 
     override fun getItemCount() = row.cards.size
@@ -158,6 +177,18 @@ class CardAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
         Holder(LayoutInflater.from(parent.context).inflate(viewType, parent, false))
+
+    override fun onBindViewHolder(holder: Holder, position: Int, changes: List<Any>) {
+        if (changes.isEmpty()) onBindViewHolder(holder, position) else showProgramme(holder, row.cards[position])
+    }
+
+    private fun showProgramme(holder: Holder, card: Card) {
+        if (holder.programme == null || card.value !is Channel) return
+        val now = Guide.now(card.value.guide)
+        holder.programme.text = now?.title ?: "En directo"
+        holder.progress?.visibility = if (now == null) View.INVISIBLE else View.VISIBLE
+        holder.progress?.progress = now?.progress() ?: 0
+    }
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val card = row.cards[position]
@@ -169,7 +200,7 @@ class CardAdapter(
         holder.bigName?.visibility = View.VISIBLE // hasta que llega la imagen
         Images.load(card.image, holder.image) { bmp ->
             holder.bigName?.visibility = View.INVISIBLE
-            if (row.layout == R.layout.card_channel) {
+            if (card.value is Channel) {
                 Images.background(card.image, bmp)?.let { holder.image.setBackgroundColor(it) }
             }
         }
@@ -177,6 +208,7 @@ class CardAdapter(
             it.visibility = if (card.progress in 1..99) View.VISIBLE else View.GONE
             it.progress = card.progress
         }
+        showProgramme(holder, card)
         zoomOnFocus(v, if (row.layout == R.layout.card_wide) 1.05f else 1.08f, holder.frame) { onFocus(row, card) }
         v.setOnClickListener { onClick(row, card) }
         if (position == focusPosition) {
@@ -193,6 +225,8 @@ class CardAdapter(
         holder.frame.elevation = 0f
     }
 }
+
+private const val PROGRAMME = "programa"
 
 /** Lo enfocado crece un poco, para que siempre se vea dónde se está. */
 fun zoomOnFocus(v: View, scale: Float, what: View = v, onFocus: () -> Unit = {}) {

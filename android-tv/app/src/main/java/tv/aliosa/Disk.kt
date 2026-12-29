@@ -107,7 +107,7 @@ object Disk {
         )
     }
 
-    /** Todos los vídeos de los discos, sin los que hay en la memoria del aparato. */
+    /** Todos los vídeos de los discos. En la tele, sin los de la memoria del aparato; en el móvil, también los que parecen películas. */
     private fun videos(): List<DiskVideo> {
         if (!allowed) return emptyList()
         val media = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
@@ -117,19 +117,22 @@ object Disk {
         ).apply {
             if (modern) add(MediaStore.Video.Media.VOLUME_NAME)
             add(if (modern) MediaStore.Video.Media.RELATIVE_PATH else MediaStore.Video.Media.DATA)
+            add(MediaStore.Video.Media.SIZE)
         }
         @Suppress("DEPRECATION") val inside = Environment.getExternalStorageDirectory().path + "/"
         val found = mutableListOf<DiskVideo>()
         App.ctx.contentResolver.query(media, columns.toTypedArray(), null, null, null)?.use { c ->
             while (c.moveToNext()) {
+                val own: Boolean // en la memoria del aparato
                 val path = if (modern) {
-                    if (c.getString(3) == MediaStore.VOLUME_EXTERNAL_PRIMARY) continue
+                    own = c.getString(3) == MediaStore.VOLUME_EXTERNAL_PRIMARY
                     (c.getString(4) ?: "") + (c.getString(1) ?: continue)
                 } else {
                     val full = c.getString(3) ?: continue
-                    if (full.startsWith(inside)) continue
-                    full.removePrefix("/storage/").substringAfter('/')
+                    own = full.startsWith(inside)
+                    if (own) full.removePrefix(inside) else full.removePrefix("/storage/").substringAfter('/')
                 }
+                if (own && !(Phone.on && isDownloaded(path, c.getLong(2), c.getLong(columns.lastIndex)))) continue
                 if (isMovie(path)) found += DiskVideo(path, ContentUris.withAppendedId(media, c.getLong(0)), c.getLong(2))
             }
         }
@@ -142,6 +145,17 @@ object Disk {
         return parts.none { it.startsWith(".") || it.startsWith("$") } &&
             !Regex("(?i)(^|[^a-z])sample([^a-z]|$)").containsMatchIn(parts.last())
     }
+
+    /** En el móvil: una película o un episodio, y no lo grabado con la cámara, de la pantalla o recibido por WhatsApp. */
+    fun isDownloaded(path: String, durationMs: Long, bytes: Long): Boolean {
+        val folders = path.lowercase().split('/').dropLast(1)
+        if (folders.any { f -> f == "dcim" || f == "recordings" || listOf("whatsapp", "camera", "screenrec", "screen rec").any { it in f } }) return false
+        // De algunos .mkv Android no sabe cuánto duran
+        return if (durationMs > 0) durationMs >= LONG else bytes >= BIG
+    }
+
+    private const val LONG = 15 * 60_000L
+    private const val BIG = 200_000_000L
 
     enum class State { NO_PERMISSION, MOUNTED, CHECKING, UNREADABLE, MISSING }
 
@@ -159,7 +173,10 @@ object Disk {
     }
 
     /** Por qué no sale nada, dicho de forma que se sepa qué hacer. */
-    fun explain(): String = when (state()) {
+    fun explain(): String = if (Phone.on) {
+        if (allowed) "No hay películas guardadas en este móvil. Las que descargues aparecerán aquí solas."
+        else "RIO TV no tiene permiso para ver los vídeos de este móvil. Dáselo en «Ajustes»."
+    } else when (state()) {
         State.NO_PERMISSION -> "RIO TV no tiene permiso para leer el disco. Dáselo en «Ajustes»."
         State.MOUNTED -> "Todavía no hay películas del disco. Si lo acabas de enchufar, espera un momento: irán saliendo solas."
         State.CHECKING -> "Abriendo el disco…"

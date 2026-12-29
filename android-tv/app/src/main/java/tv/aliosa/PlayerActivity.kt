@@ -8,12 +8,14 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -64,7 +66,7 @@ class PlayerActivity : Screen() {
     private val retryMovie = Runnable { player?.prepare() }
     private val slowMovie = Runnable {
         showMessage(
-            if (onDisk) "El disco no responde. Mira que siga enchufado: la película seguirá sola."
+            if (onDisk) Phone.text("El disco no responde. Mira que siga enchufado: la película seguirá sola.", "No se puede leer el archivo. Puede que se haya borrado o que no esté entero.")
             else "El wifi va lento. Sigue sola en un momento…",
             keep = true
         )
@@ -105,6 +107,11 @@ class PlayerActivity : Screen() {
             preloaded = ready
             movie = loaded ?: MoviePlayer(hidden = false)
             player = movie!!.player
+        }
+        if (Phone.on) player?.run {
+            // Una llamada u otra app con sonido lo paran, y al desenchufar los auriculares no sigue por el altavoz
+            setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+            setHandleAudioBecomingNoisy(true)
         }
         player?.addListener(listener)
         player?.addAnalyticsListener(object : AnalyticsListener {
@@ -363,7 +370,7 @@ class PlayerActivity : Screen() {
             z.working(SystemClock.elapsedRealtime(), remember = false)
             rememberChannel(z)
         }, onShown = {
-            showMessage("$name, en su página oficial. Muévete con las flechas y OK. Atrás vuelve a los canales.")
+            showMessage("$name, en su página oficial. ${Phone.text("Muévete con las flechas y OK.", "Tócala para usarla.")} Atrás vuelve a los canales.")
         }, onCookies = {
             askCookies(name, OfficialPage.onlyNeeded(url))
         }, onPlaying = {
@@ -480,7 +487,7 @@ class PlayerActivity : Screen() {
             }
             LiveZapper.Next.WAIT -> {
                 showMessage(
-                    "Varios canales seguidos no funcionan. Pulsa ▲ ▼ para probar otro; mientras, sigo intentándolo.",
+                    "Varios canales seguidos no funcionan. ${Phone.text("Pulsa ▲ ▼", "Desliza el dedo arriba o abajo")} para probar otro; mientras, sigo intentándolo.",
                     keep = true
                 )
                 handler.postDelayed(retryLive, 20_000)
@@ -510,9 +517,17 @@ class PlayerActivity : Screen() {
         view.setShowPreviousButton(false)
         val what = item ?: return
         findViewById<TextView>(R.id.playing).text = what.title
-        showInfo(R.id.playingInfo, if (what.seriesName == null) "" else listOfNotNull(
-            what.parentIndexNumber?.let { t -> what.indexNumber?.let { "T$t E$it" } }, what.name
-        ).joinToString("  ·  "))
+        showMovieInfo(what)
+    }
+
+    /** El episodio y la calidad a la que se está viendo, que puede no ser la del archivo si lo convierte el PC. */
+    private fun showMovieInfo(what: Item) {
+        val episode = if (what.seriesName == null) emptyList() else
+            listOfNotNull(what.parentIndexNumber?.let { t -> what.indexNumber?.let { "T$t E$it" } }, what.name)
+        val picture = player?.videoFormat?.takeIf { it.width > 0 }?.let {
+            Playable.picture(it.width, hdr = HdrRenderersFactory.withColor(it).colorInfo?.colorTransfer in listOf(C.COLOR_TRANSFER_ST2084, C.COLOR_TRANSFER_HLG))
+        }
+        showInfo(R.id.playingInfo, (episode + listOfNotNull(picture)).joinToString("  ·  "))
     }
 
     /** En directo no hay por dónde avanzar: solo qué echan y la pausa. */
@@ -524,6 +539,10 @@ class PlayerActivity : Screen() {
         findViewById<View>(R.id.timeline).visibility = View.GONE
         findViewById<View>(R.id.ends).visibility = View.GONE
         findViewById<View>(R.id.live).visibility = View.VISIBLE
+        for ((id, step) in listOf(R.id.channelNext to 1, R.id.channelPrevious to -1)) findViewById<View>(id)?.run {
+            visibility = View.VISIBLE
+            setOnClickListener { zap(step) }
+        }
     }
 
     /** Al salir los controles se pone al día lo que cambia solo. */
@@ -536,6 +555,7 @@ class PlayerActivity : Screen() {
                 ?.let { "${it.title}  ·  hasta las ${Guide.hour(it.end)}" } ?: "")
             return
         }
+        item?.let(::showMovieInfo)
         showSubtitleButton()
         showVoicesButton()
         showEnd(player?.currentPosition ?: return)
@@ -741,6 +761,22 @@ class PlayerActivity : Screen() {
         val bar = findViewById<View>(MediaR.id.exo_progress)
         bar.requestFocus()
         return bar.dispatchKeyEvent(event)
+    }
+
+    /** En el móvil, deslizar el dedo hace lo que arriba y abajo en el mando. */
+    private val touch by lazy { Phone.Touch(this) { if (page?.isFullScreen != false && !askingCookies) zap(it) } }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (Phone.on && zapper != null) {
+            if (event.action == MotionEvent.ACTION_DOWN && !askingCookies) page?.touched()
+            touch.detector.onTouchEvent(event)
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) Phone.hideBars(this)
     }
 
     override fun onStart() {

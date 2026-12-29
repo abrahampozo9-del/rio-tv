@@ -1,5 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- La versión de móvil (src/movil) cambia estos -->
+    <bool name="movil">false</bool>
+    <string name="servidor_inicial" translatable="false" />
+    <item name="cast" type="id" /> <!-- «Ver en el Chromecast»: solo está en la ficha del móvil -->
+    <string name="pc_privado" translatable="false" />
+    <string name="usuario_inicial" translatable="false" />
+    <string name="publicada" translatable="false">rio-tv</string>
+    <item name="card_channel_line" type="layout">@layout/card_channel</item>
+    <item name="about" type="id" />
+    <item name="sections" type="id" />
+    <item name="channelNext" type="id" />
+    <item name="channelPrevious" type="id" />
     <!-- Márgenes de todas las pantallas: algunas teles recortan los bordes -->
     <dimen name="margen">52dp</dimen>
     <!-- Los controles de la película aparecen con un fundido, sin deslizarse (media3 usa estas medidas) -->

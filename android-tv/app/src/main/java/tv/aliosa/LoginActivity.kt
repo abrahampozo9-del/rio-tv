@@ -19,10 +19,10 @@ class LoginActivity : Screen() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_login)
-        findViewById<EditText>(R.id.server).setText(Prefs.server)
-        findViewById<EditText>(R.id.user).setText(Prefs.user)
+        findViewById<EditText>(R.id.server).setText(Prefs.server.ifEmpty { getString(R.string.servidor_inicial) })
+        findViewById<EditText>(R.id.user).setText(Prefs.user.ifEmpty { getString(R.string.usuario_inicial) })
         findViewById<Button>(R.id.connect).setOnClickListener { connect() }
-        focus(findViewById(if (Prefs.server.isEmpty()) R.id.server else R.id.pass))
+        focus(findViewById(if (findViewById<EditText>(R.id.server).text.isEmpty()) R.id.server else R.id.pass))
     }
 
     private fun connect() {
@@ -47,7 +47,7 @@ class LoginActivity : Screen() {
             } catch (e: Exception) {
                 status.text = if (e.message?.contains("401") == true) "Usuario o contraseña incorrectos."
                 else "No se pudo conectar con ${Jellyfin.normalize(address)}. Revisa que el PC esté encendido, " +
-                    "en la misma red, y que la dirección sea correcta. (${e.message})"
+                    "${Phone.text("en la misma red", "que estés en su wifi o con Tailscale activado")}, y que la dirección sea correcta. (${e.message})"
             }
         }
     }

@@ -16,9 +16,11 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Tracks
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.File
+import java.lang.ref.WeakReference
 import java.security.MessageDigest
 
 /**
@@ -34,22 +36,28 @@ object Reports {
 
     val available get() = Prefs.loggedIn && Prefs.reportsHere
 
+    /** Se ha aceptado y este es el PC que los recibe. */
+    val on get() = available && Prefs.share
+
     private val file get() = File(App.ctx.filesDir, "informes.jsonl")
 
     /** `done` se llama al elegir; salir con Atrás cuenta como no, hasta que se cambie en «Ajustes». */
     fun ask(screen: Activity, done: () -> Unit = {}) {
         fun choose(yes: Boolean) {
+            askingIn = null
             Prefs.share = yes
             Prefs.askShare = false
             if (!yes) synchronized(this) { file.delete() }
             done()
         }
+        askingIn = WeakReference(screen)
         AlertDialog.Builder(screen)
             .setTitle("¿Compartir datos técnicos para mejorar RIO TV?")
             .setMessage(
                 "Se manda cifrado al PC de casa: el modelo del aparato, su memoria y su conexión; cuánto tarda en empezar lo que " +
                     "pones, cuánto dura, en qué formato está, los cortes y los fallos; si lee el disco USB y cuántos vídeos tiene; " +
                     "y qué partes de la app se usan y a qué hora.\n\n" +
+                    Phone.text("", "Si pones una película en un Chromecast: qué modelo es, cómo le llega el wifi y a qué velocidad va.\n\n") +
                     "No se envía: qué películas o canales ves, nombres de archivos, tu servidor, tu cuenta ni las cámaras.\n\n" +
                     "Puedes cambiarlo cuando quieras en «Ajustes»."
             )
@@ -60,6 +68,10 @@ object Reports {
             .apply { if (Build.VERSION.SDK_INT >= 26) findViewById<TextView>(android.R.id.message)?.typeface = screen.resources.getFont(R.font.figtree) }
             .getButton(AlertDialog.BUTTON_NEGATIVE).requestFocus() // aceptar tiene que ser a propósito
     }
+
+    /** El aviso está en pantalla. */
+    val asking get() = askingIn?.get()?.isDestroyed == false
+    private var askingIn: WeakReference<Activity>? = null
 
     /** Cómo está el disco; una vez por estado y apertura de la app. */
     fun disk(state: String, videos: Int) {
@@ -86,6 +98,9 @@ object Reports {
 
     /** Cómo ha ido el rato que se ha estado viendo algo. */
     fun watched(kind: String, watch: Watch) = send(kind, watch.toJson())
+
+    /** Cómo ha ido una película en el Chromecast, y qué Chromecast es. */
+    fun cast(detail: JSONObject) = send("cast", detail, andUpload = true)
 
     /** Si el servidor contesta, y en cuánto. */
     fun server(startedAt: Long, items: Int, error: Exception? = null) {
@@ -191,11 +206,14 @@ object Reports {
     /** Mira si este es el servidor que los recibe y, si se aceptó, manda lo que haya. */
     fun connect() {
         if (Prefs.loggedIn) CoroutineScope(Dispatchers.IO).launch {
-            try {
+            // En el móvil, la conexión privada puede estar aún abriéndose
+            for (again in 0..(if (Phone.on) 2 else 0)) try {
+                if (again > 0) delay(15_000)
                 val id = JSONObject(Jellyfin.get("/System/Info/Public")).getString("Id")
                 val hash = MessageDigest.getInstance("SHA-256").digest(id.toByteArray()).joinToString("") { "%02x".format(it) }
                 Prefs.reportsHere = hash == server
                 upload()
+                break
             } catch (_: Exception) {
                 // El PC está apagado: se manda otro día
             }

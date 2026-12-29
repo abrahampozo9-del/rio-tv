@@ -34,6 +34,7 @@ import org.json.JSONObject
  */
 object Updater {
     var feed = "https://raw.githubusercontent.com/abrahampozo9-del/rio-tv/descargas"
+    private val published get() = App.ctx.getString(R.string.publicada) // la del móvil se publica aparte
     private const val TAG = "RioTV"
     private const val CHECK_EVERY_MS = 6 * 3600_000L
     private const val RETRY_FAILED_MS = 24 * 3600_000L
@@ -41,13 +42,13 @@ object Updater {
     private const val MAX_BYTES = 100L * 1024 * 1024
     private const val JOB = 1
 
-    class Release(val code: Long, val name: String, val sha256: String)
+    class Release(val code: Long, val name: String, val sha256: String, val news: String)
 
     private val sp get() = App.ctx.getSharedPreferences("update", Context.MODE_PRIVATE)
     private val main = Handler(Looper.getMainLooper())
     private val left = Runnable { background { installReady() } }
     private var screens = 0
-    val inUse get() = screens > 0
+    val inUse get() = screens > 0 || Cast.active // al Chromecast la película le llega por aquí
 
     val installed: Long
         get() = App.ctx.packageManager.getPackageInfo(App.ctx.packageName, 0).let {
@@ -102,18 +103,20 @@ object Updater {
     /** Baja la versión nueva, si la hay, y la deja lista. Devuelve la que hay que instalar. */
     @Synchronized
     fun download(): Release? {
-        val r = JSONObject(open("$feed/rio-tv.json") { it.readBytes().decodeToString() }).let {
-            Release(it.getLong("versionCode"), it.getString("versionName"), it.getString("sha256").lowercase())
+        val r = JSONObject(open("$feed/$published.json") { it.readBytes().decodeToString() }).let {
+            Release(it.getLong("versionCode"), it.getString("versionName"), it.getString("sha256").lowercase(), it.optString("news"))
         }
         if (r.code <= installed) {
             checked()
             return null
         }
+        // Para contarlo antes de instalarla y al abrirla ya instalada
+        sp.edit().putLong("newCode", r.code).putString("newName", r.name).putString("news", r.news).apply()
         val apk = File(App.ctx.filesDir, "rio-tv-${r.code}.apk")
         if (apk.exists() && sha256(apk) == r.sha256) return r
         val part = File(apk.path + ".part")
         try {
-            open("$feed/rio-tv.apk") { input ->
+            open("$feed/$published.apk") { input ->
                 part.outputStream().use { out ->
                     val buffer = ByteArray(64 * 1024)
                     var total = 0L
@@ -177,6 +180,27 @@ object Updater {
         Log.i(TAG, "Actualización: instalando la ${apk.code()}")
         return true
     }
+
+    /** En el móvil: la versión que espera a instalarse, con sus novedades. */
+    fun waiting(): Pair<String, String>? {
+        val code = sp.getLong("newCode", 0)
+        if (code <= installed || files().none { it.code() == code }) return null
+        return sp.getString("newName", "")!! to sp.getString("news", "")!!
+    }
+
+    /** Lo nuevo de la versión que se acaba de instalar; solo se dice una vez. */
+    fun justInstalled(): Pair<String, String>? {
+        val before = sp.getLong("told", 0)
+        if (before == installed) return null
+        sp.edit().putLong("told", installed).apply()
+        if (before == 0L) return null // recién instalada
+        return installedName to (if (sp.getLong("newCode", 0) == installed) sp.getString("news", "")!! else "")
+    }
+
+    /** Si ya se pidió el permiso para actualizarse sola. */
+    var askedPermission: Boolean
+        get() = sp.getBoolean("askedPermission", false)
+        set(v) = sp.edit().putBoolean("askedPermission", v).apply()
 
     fun failed(code: Long) = sp.edit().putLong("failed", code).putLong("failedAt", System.currentTimeMillis()).apply()
 

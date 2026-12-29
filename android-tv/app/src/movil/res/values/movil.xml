@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <bool name="movil">true</bool>
+    <string name="publicada" translatable="false">rio-tv-movil</string>
+    <dimen name="margen">18dp</dimen>
+    <dimen name="margen_video">40dp</dimen> <!-- tumbado, para no caer bajo el agujero de la cámara -->
+
+    <!-- El tema de la tele, con las barras de Android del color de la app -->
+    <style name="Theme.Aliosa" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@drawable/pantalla</item>
+        <item name="android:colorAccent">@color/acento</item>
+        <item name="android:textColorPrimary">@color/texto</item>
+        <item name="android:textColorSecondary">@color/texto_suave</item>
+        <item name="android:fontFamily">@font/figtree</item>
+        <item name="android:windowAnimationStyle">@style/Fundido</item>
+        <item name="android:alertDialogTheme">@style/Aviso</item>
+        <item name="android:statusBarColor">@color/fondo</item>
+        <item name="android:navigationBarColor">@color/fondo</item>
+    </style>
+</resources>

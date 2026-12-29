@@ -35,7 +35,7 @@ class CatalogActivity : Screen() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_catalog)
         // Alto fijo: así las filas no saltan cuando cambia el texto de arriba
-        findViewById<View>(R.id.header).layoutParams.height = ((if (Prefs.bigText) 238 else 222) * resources.displayMetrics.density).toInt()
+        if (!Phone.on) findViewById<View>(R.id.header).layoutParams.height = ((if (Prefs.bigText) 238 else 222) * resources.displayMetrics.density).toInt()
         findViewById<RecyclerView>(R.id.rows).apply {
             layoutManager = RowsLayoutManager(context)
             isFocusable = false
@@ -44,6 +44,17 @@ class CatalogActivity : Screen() {
         heading.text("CINE SERIES")
         findViewById<View>(R.id.overview).layoutParams.width = (480 * resources.displayMetrics.density).toInt()
         if (Prefs.bigText) findViewById<TextView>(R.id.overview).maxLines = 2
+        // Lo que haya descargado en el móvil sale aquí también. Se pregunta una vez; luego está en «Ajustes»
+        if (Phone.on && !Prefs.askedVideos && !Prefs.disk) {
+            Prefs.askedVideos = true
+            if (Disk.allowed) Prefs.disk = true else requestPermissions(arrayOf(Disk.permission), 0)
+        }
+    }
+
+    /** Al cerrarse la pregunta de Android vuelve onResume, que lo carga. */
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (Disk.allowed) Prefs.disk = true
     }
 
     /** Se recarga cada vez que se vuelve, para que «Continuar viendo» esté al día. */
@@ -60,6 +71,8 @@ class CatalogActivity : Screen() {
 
     /** Falso si no se pudo y conviene probar otra vez. */
     private suspend fun load(): Boolean {
+        // Sin internet, el PC tarda en darse por perdido: lo del móvil no lo espera
+        if (Phone.on && Prefs.disk && shown == null && !serverDone) diskRows().let { if (it.isNotEmpty()) show(it) }
         if (!serverDone) try {
             val began = SystemClock.elapsedRealtime()
             try {
@@ -89,6 +102,10 @@ class CatalogActivity : Screen() {
             }
         } else {
             show(server.orEmpty() + disk)
+            if (Phone.on && failed != null && server == null) findViewById<TextView>(R.id.status).run {
+                text = "El PC de las películas no contesta. Mientras, aquí tienes las de este móvil."
+                visibility = View.VISIBLE
+            }
         }
         return serverDone || (shown != null && !Prefs.disk)
     }
@@ -119,7 +136,7 @@ class CatalogActivity : Screen() {
         }
         fun row(title: String, items: List<Item>) = Row(
             // Con servidor, las filas de los dos no pueden llamarse igual
-            if (Prefs.loggedIn) "$title · Disco USB" else title,
+            if (Prefs.loggedIn) "$title · ${Phone.text("Disco USB", "En este móvil")}" else title,
             items.map { Card(it.id, it.title, disk.image(it), it.progressPercent, it) },
             R.layout.card_frame
         )
@@ -133,9 +150,9 @@ class CatalogActivity : Screen() {
         val status = findViewById<TextView>(R.id.status)
         status.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
         status.text = when {
-            Prefs.disk -> Disk.explain()
+            Prefs.disk && !(Phone.on && Prefs.loggedIn) -> Disk.explain()
             Prefs.loggedIn -> "Aún no hay películas ni series en tu servidor."
-            else -> "Todavía no hay de dónde sacar películas. En «Ajustes» puedes conectar el servidor de casa o un disco USB."
+            else -> "Todavía no hay de dónde sacar películas. En «Ajustes» puedes conectar el servidor de casa o ${Phone.text("un disco USB", "ver las de este móvil")}."
         }
         if (rows == shown) return
         val before = shown
@@ -144,7 +161,7 @@ class CatalogActivity : Screen() {
         val list = findViewById<RecyclerView>(R.id.rows)
         list.adapter = RowsAdapter(rows, spot, { r, c ->
             opened = r.title to c.id
-            showHero(c.value as Item)
+            if (!Phone.on) showHero(c.value as Item) // en el móvil, arriba solo va el nombre de la pantalla
         }, ::open)
         list.scrollToPosition(spot.row)
         if (rows.isEmpty()) clearHero()

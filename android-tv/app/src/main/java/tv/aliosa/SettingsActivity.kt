@@ -39,10 +39,11 @@ class SettingsActivity : Screen() {
         server = option(
             if (welcome) "Un PC con Jellyfin" else "Servidor de casa", R.drawable.ic_servidor,
             "El PC donde tienes tus películas y series, con el programa Jellyfin. RIO TV recuerda por dónde ibas en cada una."
-        ) { startActivity(Intent(this, LoginActivity::class.java)) }
+        ) { startActivity(Intent(this, if (Tunnel.on) AccessActivity::class.java else LoginActivity::class.java)) }
         disk = option(
-            "Disco USB", R.drawable.ic_usb,
-            "Las películas de un disco enchufado a este aparato, sin PC ni servidor. Tiene que estar en formato exFAT."
+            Phone.text("Disco USB", "Películas de este móvil"), R.drawable.ic_usb,
+            Phone.text("Las películas de un disco enchufado a este aparato, sin PC ni servidor. Tiene que estar en formato exFAT.",
+                "Las que tengas descargadas salen en CINE SERIES y se ven sin internet. Los vídeos de la cámara y de WhatsApp, no.")
         ) { changeDisk() }
         if (welcome) {
             option("Ahora no", R.drawable.ic_tv, "Puedes ver la tele y añadir las películas más tarde, en «Ajustes».") {
@@ -67,6 +68,10 @@ class SettingsActivity : Screen() {
         // A quien ya usaba la app no se le pregunta si quiere compartir datos: lo tiene aquí abajo
         if (welcome) Prefs.askShare = true
         // Al cambiar la letra, el foco se queda en su sitio para poder volver atrás
+        if (Phone.on) findViewById<TextView>(R.id.help).run {
+            text = "Elige de dónde salen tus películas."
+            visibility = if (welcome) View.VISIBLE else View.GONE
+        }
         focus(list.getChildAt(focusOn))
         focusOn = 0
     }
@@ -87,6 +92,7 @@ class SettingsActivity : Screen() {
         val view = layoutInflater.inflate(R.layout.item_setting, list, false)
         view.findViewById<TextView>(R.id.name).text = name
         view.findViewById<ImageView>(R.id.icon).setImageResource(icon)
+        view.findViewById<TextView>(R.id.about)?.text = help // en el móvil no hay foco: se lee en la propia fila
         view.setOnClickListener { onClick() }
         view.setOnFocusChangeListener { _, focused ->
             if (focused) findViewById<TextView>(R.id.help).text =
@@ -105,7 +111,7 @@ class SettingsActivity : Screen() {
     private fun showDisk(problem: String? = if (Prefs.disk && !Disk.allowed) Disk.explain() else null) {
         disk.value.text = problem ?: when {
             Prefs.disk -> "Activado"
-            welcome -> "Enchufado a este aparato"
+            welcome -> Phone.text("Enchufado a este aparato", "Las que tengas descargadas")
             else -> "No"
         }
     }
@@ -136,7 +142,7 @@ class SettingsActivity : Screen() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != DISK || grantResults.isEmpty()) return
         if (Disk.allowed) useDisk()
-        else showDisk("Sin permiso no se puede leer el disco. Si no vuelve a preguntar: Ajustes de la tele → Aplicaciones → RIO TV → Permisos.")
+        else showDisk("Sin permiso no se ${Phone.text("puede leer el disco", "pueden ver esos vídeos")}. Si no vuelve a preguntar: Ajustes ${Phone.text("de la tele", "del móvil")} → Aplicaciones → RIO TV → Permisos.")
     }
 
     private fun update() {
@@ -145,7 +151,10 @@ class SettingsActivity : Screen() {
             try {
                 startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
             } catch (_: ActivityNotFoundException) {
-                status.text = "Actívalo en Ajustes de la tele → Privacidad → Seguridad y restricciones → Fuentes desconocidas"
+                status.text = Phone.text(
+                    "Actívalo en Ajustes de la tele → Privacidad → Seguridad y restricciones → Fuentes desconocidas",
+                    "Actívalo en los Ajustes del móvil → Aplicaciones → Instalar aplicaciones desconocidas"
+                )
             }
             return
         }
@@ -160,8 +169,9 @@ class SettingsActivity : Screen() {
                     withContext(Dispatchers.IO) { Updater.installReady(asked = true) }
                     status.text
                 }
-            } catch (_: Exception) {
-                "No se pudo buscar. Prueba más tarde."
+            } catch (e: Exception) {
+                if (Phone.on && e.message == "HTTP 404") "Ya tienes la última" // aún no se ha publicado ninguna de móvil
+                else "No se pudo buscar. Prueba más tarde."
             }
         }
     }

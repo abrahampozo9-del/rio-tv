@@ -24,6 +24,7 @@ class DetailActivity : Screen() {
     private lateinit var heading: Heading
     private var shownEpisodes: List<Item>? = null
     private var openedId: String? = null
+    private var casting = false // el próximo episodio que se toque va al Chromecast
     private var loadJob: Job? = null
     private var trailer: Trailer? = null
     private var trailerJob: Job? = null
@@ -34,11 +35,19 @@ class DetailActivity : Screen() {
         item = Item.from(intent.getBundleExtra("item")!!)
         heading = Heading(findViewById(R.id.info))
         heading.show(item)
-        findViewById<TextView>(R.id.overview).maxLines = if (Prefs.bigText) 4 else 6 // para que los botones quepan siempre
+        findViewById<TextView>(R.id.overview).maxLines =
+            if (Phone.on && item.type == "Series") 3 else if (Prefs.bigText) 4 else 6 // para que los botones quepan siempre
         CoroutineScope(Dispatchers.Main).launch {
             Images.load(Movies.backdrop(item), findViewById(R.id.backdrop), 1280, onFail = ::showPoster)
         }
         val play = findViewById<Button>(R.id.play)
+        findViewById<Button>(R.id.cast)?.setOnClickListener {
+            when {
+                casting -> showCasting(false)
+                item.type == "Series" -> showCasting(true) // falta saber qué episodio
+                else -> castItem(item)
+            }
+        }
         findViewById<RecyclerView>(R.id.episodes).layoutManager = LinearLayoutManager(this)
 
         if (item.type == "Series") {
@@ -139,9 +148,20 @@ class DetailActivity : Screen() {
         val list = findViewById<RecyclerView>(R.id.episodes)
         list.adapter = EpisodeAdapter(eps, focus, Ready::soon) { ep ->
             openedId = ep.id
-            playItem(ep)
+            if (casting) castItem(ep) else playItem(ep)
         }
         list.scrollToPosition(focus)
+    }
+
+    private fun showCasting(on: Boolean) {
+        casting = on
+        findViewById<Button>(R.id.cast).text = if (on) "Toca el episodio que quieras ver" else "Ver en el Chromecast"
+    }
+
+    private fun castItem(movie: Item) {
+        showCasting(false)
+        val same = Cast.active && Cast.item?.id == movie.id // ya se está viendo: solo el mando
+        startActivity(Intent(this, CastActivity::class.java).apply { if (!same) putExtra("item", movie.toBundle()) })
     }
 
     private fun playItem(item: Item) {

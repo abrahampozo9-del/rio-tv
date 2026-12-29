@@ -156,3 +156,34 @@ guárdala y no la subas. Si se pierde, hay que desinstalar la app una vez.
 - Búsqueda en el catálogo y orden por género/año.
 - Elegir subtítulos y pista de audio en el reproductor.
 - Encontrar solo el servidor Jellyfin de la red (para no depender de la IP).
+
+## RIO TV para el móvil
+
+Es el mismo código con otras pantallas (`app/src/movil`) y se compila con `./gradlew assembleMovil`; el instalable queda en
+`app/build/outputs/apk/movil/app-movil.apk`. Para Android es otra app (`tv.aliosa.movil`): no toca la de la tele ni se instala
+en ella. Lo que cambia en el código va detrás de `Phone.on`. Lleva su propia cuenta de versiones (`movilCode`). Se actualiza desde `rio-tv-movil.json` y `rio-tv-movil.apk`, en la
+misma rama que la de la tele; mientras no se publiquen, no busca nada más.
+
+### Con la conexión privada dentro
+
+Para que quien vive en otra casa vea las películas sin instalar Tailscale ni escribir contraseñas. `tunel/` (Go, con
+`tsnet`) se compila aparte y deja `app/libs/tunel.aar`, que no va al repositorio. Hace falta Go, el NDK y `gomobile`:
+
+    cd tunel && gomobile bind -target=android/arm64,android/arm -androidapi 23 -trimpath -ldflags="-s -w" \
+        -javapkg tv.aliosa -o ../app/libs/tunel.aar .
+    cd .. && ./gradlew assembleMovil -PpcPrivado=100.x.x.x:8096 -PusuarioInicial=nombre
+
+`pcPrivado` es la dirección del PC en Tailscale, y `usuarioInicial`, un usuario de Jellyfin sin administrador y sin
+contraseña. La primera vez, la app da un enlace que el dueño del PC abre y acepta con su cuenta de Tailscale; en el instalable
+no hay ninguna clave, así que copiarlo no da acceso. El permiso se quita borrando el móvil en la consola de Tailscale, y ahí
+mismo se desactiva su caducidad (180 días). Ese instalable no se publica. Prueba de punta a punta: `cd tunel && go test .`
+
+### Publicar una versión del móvil
+
+Sube `movilCode` y `movilName`, compila **sin** `-PpcPrivado` (el móvil guarda la dirección del primer instalable) y con la firma
+del PC, y prepara los archivos con `./publicar.sh movil "Lo que trae de nuevo"`. Al abrir la app sale ese texto.
+
+### Chromecast
+
+«Ver en el Chromecast» habla directamente con el aparato (`CastLink`), sin los servicios de Google, y le da la película desde el
+propio móvil (`CastServer`), porque él no llega al PC. `CastService` mantiene el móvil despierto mientras dura.

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La ficha en el móvil: la imagen (y encima el tráiler) arriba; debajo, los datos y los botones o los episodios -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+    <FrameLayout android:layout_width="match_parent" android:layout_height="222dp">
+        <ImageView android:id="@+id/backdrop" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:contentDescription="@null" android:scaleType="centerCrop" />
+        <View android:layout_width="match_parent" android:layout_height="110dp" android:layout_gravity="bottom" android:background="@drawable/scrim_bottom" />
+        <ImageView android:id="@+id/poster" android:layout_width="136dp" android:layout_height="204dp" android:layout_gravity="center"
+            android:background="@drawable/card_bg" android:clipToOutline="true" android:contentDescription="@null"
+            android:foreground="@drawable/card_border" android:scaleType="centerCrop" android:visibility="gone" />
+        <!-- Encima de todo y sin nada delante: YouTube no permite tapar su reproductor -->
+        <FrameLayout android:id="@+id/trailer" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone" />
+    </FrameLayout>
+    <ScrollView android:layout_width="match_parent" android:layout_height="wrap_content" android:scrollbars="none">
+        <LinearLayout android:id="@+id/info" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
+            android:paddingStart="@dimen/margen" android:paddingEnd="@dimen/margen" android:paddingTop="10dp" android:paddingBottom="16dp">
+            <include layout="@layout/cabecera" />
+            <LinearLayout android:id="@+id/watched" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="18dp" android:gravity="center_vertical" android:orientation="horizontal" android:visibility="gone">
+                <ProgressBar android:id="@+id/progress" style="?android:attr/progressBarStyleHorizontal" android:layout_width="0dp"
+                    android:layout_height="4dp" android:layout_weight="1" android:max="100" android:progressDrawable="@drawable/progress" />
+                <TextView android:id="@+id/left" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginStart="14dp" android:textColor="@color/texto_medio" android:textSize="15sp" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/buttons" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="20dp" android:orientation="vertical">
+                <Button android:id="@+id/play" style="@style/Boton" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:background="@drawable/button_principal" android:text="Reproducir" android:textColor="@color/texto_oscuro" />
+                <Button android:id="@+id/restart" style="@style/Boton" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp" android:text="Desde el principio" android:visibility="gone" />
+            </LinearLayout>
+            <Button android:id="@id/cast" style="@style/Boton" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="10dp" android:text="Ver en el Chromecast" />
+        </LinearLayout>
+    </ScrollView>
+    <androidx.recyclerview.widget.RecyclerView android:id="@+id/episodes" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:clipToPadding="false" android:paddingStart="12dp" android:paddingEnd="12dp"
+        android:paddingBottom="24dp" android:visibility="gone" />
+</LinearLayout>

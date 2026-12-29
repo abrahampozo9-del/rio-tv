@@ -1,5 +1,6 @@
 package tv.aliosa
 
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -15,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 /** Inicio: TV y CINE SERIES en grande y, debajo, CÁMARA y AJUSTES. Cada una cuenta por dónde se iba. */
@@ -22,11 +24,13 @@ class MainActivity : Screen() {
 
     private var cineJob: Job? = null
     private var tvJob: Job? = null
+    private var accessJob: Job? = null
+    private var news: AlertDialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (!Prefs.loggedIn && !Prefs.disk && !Prefs.onlyTv) {
-            startActivity(Intent(this, SettingsActivity::class.java))
+            startActivity(Intent(this, if (Tunnel.on) AccessActivity::class.java else SettingsActivity::class.java))
             finish()
             return
         }
@@ -39,7 +43,6 @@ class MainActivity : Screen() {
         findViewById<TextClock>(R.id.date).apply { format12Hour = pattern; format24Hour = pattern }
         focus(findViewById(R.id.tv))
         if (savedInstanceState == null) Images.trimDisk()
-        if (Prefs.askShare && Reports.available) Reports.ask(this)
     }
 
     /** Al volver de ver algo, lo que se cuenta aquí ya es otra cosa. */
@@ -60,6 +63,15 @@ class MainActivity : Screen() {
             } catch (_: Exception) {
             }
         }
+        // Si el dueño del PC le ha quitado el permiso a este móvil, hay que volver a pedirlo
+        if (Tunnel.on && Prefs.loggedIn) accessJob = CoroutineScope(Dispatchers.Main).launch {
+            while (true) {
+                val state = withContext(Dispatchers.IO) { Tunnel.state() }
+                if (state.ready) return@launch
+                if (state.needsOk) return@launch startActivity(Intent(this@MainActivity, AccessActivity::class.java))
+                delay(1000)
+            }
+        }
         // Mientras se elige, se van preparando los canales y la programación: así TV se abre al momento
         tvJob = CoroutineScope(Dispatchers.Main).launch {
             delay(500)
@@ -78,9 +90,23 @@ class MainActivity : Screen() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (isFinishing) return
+        news = News.show(this) ?: news
+        // De una en una: si ya hay un aviso, se pregunta la próxima vez
+        if (Prefs.askShare && Reports.available && news?.isShowing != true && !Reports.asking) Reports.ask(this)
+    }
+
+    override fun onDestroy() {
+        news?.dismiss()
+        super.onDestroy()
+    }
+
     override fun onStop() {
         cineJob?.cancel()
         tvJob?.cancel()
+        accessJob?.cancel()
         super.onStop()
     }
 
@@ -110,6 +136,10 @@ class MainActivity : Screen() {
     private fun option(id: Int, screen: Class<*>, zoom: Float = 1.05f) {
         val v = findViewById<View>(id)
         zoomOnFocus(v, zoom)
-        v.setOnClickListener { startActivity(Intent(this, screen)) }
+        v.setOnClickListener {
+            // Entró a ver la tele sin esperar el permiso: las películas lo necesitan
+            val pending = id == R.id.cine && Tunnel.on && !Prefs.loggedIn && !Prefs.disk
+            startActivity(Intent(this, if (pending) AccessActivity::class.java else screen))
+        }
     }
 }

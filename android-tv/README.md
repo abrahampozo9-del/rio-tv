@@ -52,6 +52,12 @@ Cada publicación lleva dos archivos: `rio-tv.apk` y `rio-tv.json`, que hace
 - Android solo acepta la actualización si lleva la misma firma. Si compilas la
   app con la tuya, cambia `Updater.feed` por la dirección de tus versiones.
 
+## Canales de Pluto TV
+
+`Pluto.kt` lleva los canales en español de Pluto TV en España, repartidos por categorías. Se ven
+en su página oficial, sin registro, dentro de la app. Pluto cambia canales cada mes: para ponerlos
+al día hay que revisar `catalogue` con lo que enseña https://pluto.tv/es/watch/live-tv/ desde España.
+
 ## Si cambia la IP del PC
 
 La IP del PC es por DHCP y puede cambiar. Dos soluciones:

@@ -64,6 +64,12 @@ object Live {
         "FDF", "Energy", "Divinity", "BeMad", "DKISS", "Trece", "Teledeporte", "Clan", "Boing"
     ).map { "$it.es" }
 
+    /** Los de siempre que además se buscan en su temática: ahí salen también, los primeros. */
+    private val alsoIn = mapOf(
+        "Teledeporte" to "Deporte", "Clan" to "Infantil", "Boing" to "Infantil", "24Horas" to "Noticias",
+        "CanalSurNoticias" to "Noticias", "Historia" to "Documentales", "DMAX" to "Documentales"
+    ).mapKeys { "${it.key}.es" }
+
     /** Los mismos canales en TDTChannels, de donde salen señales de reserva y la programación. */
     val tdtIds = mapOf(
         "La1.TV" to "La1.es", "La2.TV" to "La2.es", "Cuatro.TV" to "Cuatro.es", "Telecinco.TV" to "Telecinco.es",
@@ -86,12 +92,15 @@ object Live {
         "Weather" to "El tiempo", "Classic" to "Clásicos", "Education" to "Educación",
         "Travel" to "Viajes", "Cooking" to "Cocina", "Religious" to "Religión",
         "Animation" to "Animación", "Culture" to "Cultura", "Business" to "Economía",
-        "Science" to "Ciencia", "Lifestyle" to "Estilo de vida", "Outdoor" to "Naturaleza"
+        "Science" to "Ciencia", "Lifestyle" to "Estilo de vida", "Outdoor" to "Naturaleza",
+        "Auto" to "Motor", "Telenovelas" to "Telenovelas", "Crime" to "Crimen y misterio",
+        "SciFi" to "Ciencia ficción", "Reality" to "Reality", "Horror" to "Terror"
     )
     private val categoryOrder = listOf(
         Tdt.ANDALUSIA,
-        "Deporte", "Cine", "Series", "Noticias", "Infantil", "Documentales",
-        "Entretenimiento", "Música", "Públicas", "Locales"
+        "Deporte", "Cine", "Series", "Telenovelas", "Crimen y misterio", "Comedia", "Noticias", "Infantil",
+        "Documentales", "Entretenimiento", "Reality", "Cocina", "Estilo de vida", "Motor", "Música",
+        "Ciencia ficción", "Animación", "Terror", "Públicas", "Locales"
     )
 
     private const val LIST = "https://iptv-org.github.io/iptv/countries/es.m3u"
@@ -126,7 +135,7 @@ object Live {
             ready?.takeIf { it.first == dates }?.let { return@withContext it.second }
             val (iptv, tdt) = files.subList(1, 3).map { it?.let { f -> entries(f.readText()) }.orEmpty() }
             val checked = Checked.read(files[3])
-            val sections = sections(Official.addTo(withSpares(parse(files[0]!!.readText()), iptv, tdt, checked)))
+            val sections = sections(Pluto.addTo(Official.addTo(withSpares(parse(files[0]!!.readText()), iptv, tdt, checked))))
             if (sections.isEmpty()) throw IOException("la lista ha llegado vacía")
             ready = dates to sections
             sections
@@ -216,7 +225,8 @@ object Live {
         val byCat = sortedMapOf<String, MutableList<Channel>>(compareBy(
             { if (it == ELSEWHERE) 1000 else categoryOrder.indexOf(it).let { i -> if (i < 0) 999 else i } }, { it }
         ))
-        for (ch in rest) {
+        for (ch in main) alsoIn[ch.id]?.let { byCat.getOrPut(it) { mutableListOf() }.add(ch) }
+        for (ch in Pluto.arrange(rest)) {
             val labels = if (ch.region == Tdt.ANDALUSIA) listOf(Tdt.ANDALUSIA)
             else if (ch.region != null || elsewhere.containsMatchIn(ch.name)) listOf(ELSEWHERE)
             else ch.groups.mapNotNull { categoryNames[it] }.ifEmpty { listOf(OTHERS) }

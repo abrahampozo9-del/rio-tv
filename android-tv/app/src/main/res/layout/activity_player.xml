@@ -42,9 +42,9 @@
         android:visibility="gone">
         <TextView android:id="@+id/cookiesTitle" style="@style/Titulo" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:gravity="center" android:maxWidth="720dp" android:textSize="32sp" />
-        <TextView style="@style/Medio" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="16dp"
+        <TextView android:id="@+id/cookiesText" style="@style/Medio" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="16dp"
             android:gravity="center" android:maxWidth="680dp" android:textColor="@color/texto_medio" android:textSize="20sp"
-            android:text="La cadena y sus socios las usan para medir y para la publicidad. Se queda guardado en esta tele para todos los canales de esa web." />
+            android:text="@string/cookies_todas" />
         <Button android:id="@+id/cookiesAccept" style="@style/Boton" android:layout_width="480dp" android:layout_height="96dp" android:layout_marginTop="36dp"
             android:text="Aceptar y ver el canal" android:textSize="28sp" />
         <Button android:id="@+id/cookiesOptions" style="@style/Boton" android:layout_width="480dp" android:layout_height="64dp" android:layout_marginTop="16dp"

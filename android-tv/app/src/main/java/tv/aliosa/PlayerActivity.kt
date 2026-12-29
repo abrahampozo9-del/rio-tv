@@ -358,7 +358,7 @@ class PlayerActivity : Screen() {
         }, onShown = {
             showMessage("$name, en su página oficial. Muévete con las flechas y OK. Atrás vuelve a los canales.")
         }, onCookies = {
-            askCookies(name)
+            askCookies(name, OfficialPage.onlyNeeded(url))
         }, onPlaying = {
             hideCookies()
             showChannel(name, liveIds.getOrNull(z.index), liveLogos.getOrNull(z.index))
@@ -366,15 +366,21 @@ class PlayerActivity : Screen() {
     }
 
     /** El aviso de cookies de la web, con un botón grande que se pulsa con OK. */
-    private fun askCookies(name: String) {
+    private fun askCookies(name: String, onlyNeeded: Boolean) {
         findViewById<ViewGroup>(R.id.page).descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
-        findViewById<TextView>(R.id.cookiesTitle).text = "Para ver $name, acepta las cookies de su web"
+        findViewById<TextView>(R.id.cookiesTitle).text =
+            if (onlyNeeded) "Para ver $name, contesta al aviso de cookies de su web"
+            else "Para ver $name, acepta las cookies de su web"
+        findViewById<TextView>(R.id.cookiesText).setText(if (onlyNeeded) R.string.cookies_necesarias else R.string.cookies_todas)
+        findViewById<TextView>(R.id.cookiesOptions).text =
+            if (onlyNeeded) "Ver todas las opciones" else "Ver las opciones o rechazarlas"
         findViewById<View>(R.id.cookiesOptions).setOnClickListener {
             hideCookies()
             page?.showOptions()
         }
         findViewById<View>(R.id.cookies).visibility = View.VISIBLE
-        findViewById<View>(R.id.cookiesAccept).run {
+        findViewById<TextView>(R.id.cookiesAccept).run {
+            text = if (onlyNeeded) "Solo las necesarias y ver" else "Aceptar y ver el canal"
             setOnClickListener {
                 hideCookies()
                 showMessage("$name: abriendo su página oficial…", keep = true)

@@ -50,6 +50,7 @@ class OfficialPage(
     private val host = Uri.parse(url).host.orEmpty()
     private var covered = false
     private var fullAsked = 0
+    private var askLimit = Int.MAX_VALUE // mientras carga se insiste; después, solo unas veces más
     private var autoFull = false // la pantalla completa la ha puesto la app, no la persona
     private var cookiesAsked = false
     private val uncover = Runnable { show() }
@@ -63,7 +64,7 @@ class OfficialPage(
             if (Uri.parse(view.url.orEmpty()).host != host) return // está iniciando sesión en otra dirección
             view.evaluateJavascript(LOOK) {
                 if (it == "\"playing\"") goFull()
-                if (it == "\"cookies\"" && !cookiesAsked && web != null) {
+                if (it == "\"cookies\"" && ready && !cookiesAsked && web != null) {
                     cookiesAsked = true
                     main.removeCallbacks(uncover)
                     onCookies()
@@ -180,7 +181,7 @@ class OfficialPage(
     private fun goFull() {
         val view = web ?: return
         if (isFullScreen || view.url == null) return
-        if (fullAsked++ >= MAX_ASKED) {
+        if (fullAsked++ >= askLimit) {
             main.removeCallbacks(look)
             if (covered) show()
             return
@@ -190,6 +191,11 @@ class OfficialPage(
             view.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_F9))
             view.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_F9))
         }
+    }
+
+    private fun startLooking() {
+        main.removeCallbacks(look)
+        main.postDelayed(look, 1000)
     }
 
     private fun load() {
@@ -223,15 +229,18 @@ class OfficialPage(
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
             Log.i(TAG, "Página oficial: abriendo ${Uri.parse(url).host}")
+            // Pluto TV emite bastante antes de terminar de cargar: se mira desde el principio
+            if (view === web && isPluto(url)) startLooking()
         }
 
         override fun onPageFinished(view: WebView, url: String) {
             if (view !== web || broken || ready) return
             ready = true
+            askLimit = fullAsked + MAX_ASKED
             main.removeCallbacks(tooSlow)
             onReady()
             if (covered) main.postDelayed(uncover, COVER_MS) else show()
-            main.postDelayed(look, 1000)
+            startLooking()
         }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -271,6 +280,11 @@ class OfficialPage(
             covered = false
             web?.alpha = 1f
             Prefs.saveOfficialSeen(host)
+            if (!ready) { // el vídeo ha salido antes de que la página termine de cargar
+                ready = true
+                main.removeCallbacks(tooSlow)
+                onReady()
+            }
             view.setBackgroundColor(Color.BLACK)
             box.addView(view, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             web?.visibility = View.INVISIBLE
@@ -314,8 +328,16 @@ class OfficialPage(
               return top && box.contains(top) ? box : null;
             }"""
 
-        /** El botón de aceptar del aviso de cookies, que es el mismo en las dos webs. */
-        private const val AGREE = "#didomi-notice-agree-button"
+        /**
+         * El botón del aviso de cookies que se pulsa por la persona: aceptar en Mediaset y atresplayer, que no dan
+         * otra salida para ver el canal, y «Solo esenciales» en Pluto TV, que sí la da.
+         */
+        private const val AGREE = "#didomi-notice-agree-button, #ketch-banner-button-secondary"
+
+        /** ¿Basta en esta web con las cookies necesarias? */
+        fun onlyNeeded(url: String) = isPluto(url)
+
+        private fun isPluto(url: String) = Uri.parse(url).host == "pluto.tv"
         private const val ACCEPT = "(function () { var ok = document.querySelector('$AGREE'); if (ok) ok.click(); })()"
 
         /** En atresplayer el directo espera a que se pulse «Directo»: se pulsa si está a la vista y nada lo tapa. */
@@ -337,7 +359,15 @@ class OfficialPage(
             document.addEventListener('keydown', function (e) {
               if (e.key !== 'F9') return;
               e.preventDefault(); e.stopImmediatePropagation();
-              var box = rioFind(); if (box) box.requestFullscreen().catch(function () {});
+              var box = rioFind(); if (!box) return;
+              box.requestFullscreen().catch(function () {});
+              if (location.host !== 'pluto.tv') return;
+              // Puede arrancar sin sonido
+              [].slice.call(box.querySelectorAll('video')).forEach(function (v) { v.muted = false; });
+              // Su X para salir de la pantalla completa se queda siempre encima; aquí se sale con Atrás
+              var css = document.createElement('style');
+              css.textContent = '[class*="_exitFullscreen"] { visibility: hidden !important; }';
+              document.head.appendChild(css);
             }, { capture: true, once: true });
           })()"""
 

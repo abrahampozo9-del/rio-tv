@@ -38,7 +38,7 @@ object Playable {
     }
 
     /** El perfil que se le manda a Jellyfin. */
-    fun profile(convert: Convert, audio: List<String>): JSONObject {
+    fun profile(convert: Convert, audio: List<String>, surround51: Boolean = false): JSONObject {
         // Si solo falla el sonido, el vídeo va tal cual (hevc); el primer códec es al que se convierte
         val surround = if (convert == Convert.NOTHING && "ac3" in audio) "ac3,aac" else "aac"
         val profile = JSONObject()
@@ -57,6 +57,7 @@ object Playable {
                 JSONObject().put("Type", "Video").put("Container", "ts")
                     .put("Protocol", "hls").put("VideoCodec", "h264,hevc")
                     .put("AudioCodec", surround).put("Context", "Streaming")
+                    .also { if (surround51) it.put("MaxAudioChannels", "6") }
             ).put(
                 JSONObject().put("Type", "Audio").put("Container", "mp3")
                     .put("Protocol", "http").put("AudioCodec", "mp3").put("Context", "Streaming")
@@ -69,6 +70,14 @@ object Playable {
             ))
         ))
         return profile
+    }
+
+    /** El número que da Jellyfin a la pista de sonido que ocupa ese puesto en el archivo. */
+    fun audioIndex(source: JSONObject, position: Int): Int? {
+        val streams = source.optJSONArray("MediaStreams") ?: return null
+        return (0 until streams.length()).map { streams.getJSONObject(it) }
+            .filter { it.optString("Type") == "Audio" && !it.optBoolean("IsExternal") }
+            .getOrNull(position)?.optInt("Index", -1)?.takeIf { it >= 0 }
     }
 
     /**

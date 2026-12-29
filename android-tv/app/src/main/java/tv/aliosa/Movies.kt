@@ -11,8 +11,8 @@ object Movies {
         if (Disk.owns(seriesId)) Disk.episodes(seriesId) else Jellyfin.episodes(seriesId)
 
     /** La dirección para reproducirlo y la sesión del servidor, que en un disco no hay. */
-    suspend fun playbackUrl(item: Item, convert: Convert = Convert.NOTHING): Pair<String, String> =
-        if (Disk.owns(item.id)) Disk.url(item.id) to "" else Jellyfin.playbackUrl(item, convert)
+    suspend fun playbackUrl(item: Item, convert: Convert = Convert.NOTHING, voices: Int? = null): Pair<String, String> =
+        if (Disk.owns(item.id)) Disk.url(item.id) to "" else Jellyfin.playbackUrl(item, convert, voices)
 
     /** El archivo tal cual, sin que ningún PC lo convierta. */
     fun isDirect(url: String) = url.startsWith("content://") || Jellyfin.isDirect(url)

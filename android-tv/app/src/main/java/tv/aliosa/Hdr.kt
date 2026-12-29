@@ -13,6 +13,7 @@ import androidx.media3.exoplayer.FormatHolder
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
@@ -22,7 +23,7 @@ import androidx.media3.exoplayer.video.VideoRendererEventListener
  * Muchos .mkv solo dicen que son HDR dentro del propio vídeo, y Media3 1.4 no lo mira ahí: la tele los
  * recibiría como vídeo normal, con los colores apagados.
  */
-class HdrRenderersFactory(context: Context) : DefaultRenderersFactory(context) {
+class HdrRenderersFactory(context: Context, private val voices: Voices? = null) : DefaultRenderersFactory(context) {
 
     /** Lo que se carga antes de verse no debe ocupar el vídeo de la tele. */
     @Volatile var hidden = false
@@ -44,6 +45,15 @@ class HdrRenderersFactory(context: Context) : DefaultRenderersFactory(context) {
             }
         })
     }
+
+    override fun buildAudioSink(
+        context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean
+    ): AudioSink? = if (voices == null) super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams)
+    else voices.wrap(
+        DefaultAudioSink.Builder(context).setEnableFloatOutput(enableFloatOutput)
+            .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+            .setAudioProcessors(arrayOf(voices.processor)).build()
+    )
 
     override fun buildAudioRenderers(
         context: Context, extensionRendererMode: Int, mediaCodecSelector: MediaCodecSelector,

@@ -102,6 +102,10 @@ guárdala y no la subas. Si se pierde, hay que desinstalar la app una vez.
   título, el año y el episodio salen del nombre del archivo (`VideoName`); la
   imagen es un fotograma, y el minuto se guarda en la tele. No hay PC que
   convierta: si el aparato no entiende el sonido o la imagen, lo dice.
+- «Voces claras» (`Voices.kt`): un botón en los controles de la película que sube
+  las voces y suaviza los golpes, para los altavoces de la tele. Arranca siempre
+  apagado y con él se pierde el envolvente. El sonido lo abre el propio aparato;
+  si no sabe (depende del formato), lo convierte el PC y no hay subtítulos.
 - En la ficha de una película se ve su tráiler (`Trailer.kt`), con el reproductor
   oficial de YouTube y sin clave de API: la dirección la guarda Jellyfin, en el
   idioma de los metadatos de la biblioteca. Sin tráiler, la ficha queda igual.

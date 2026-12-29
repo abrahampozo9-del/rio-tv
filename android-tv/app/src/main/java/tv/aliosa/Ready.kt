@@ -23,7 +23,8 @@ class MoviePlayer(hidden: Boolean) {
         private set
     private var opened: Pair<String, Long>? = null // qué hay cargado y desde qué minuto
     private var openedAt = 0L
-    private val renderers = HdrRenderersFactory(App.ctx).also { it.hidden = hidden }
+    val voices = Voices()
+    private val renderers = HdrRenderersFactory(App.ctx, voices).also { it.hidden = hidden }
     private val cushion = Cushion().also { if (hidden) it.limit = HIDDEN_BYTES }
     val player: ExoPlayer = ExoPlayer.Builder(App.ctx, renderers)
         .setMediaSourceFactory(LiveSources(DefaultDataSource.Factory(App.ctx, dataSource)).also { it.setLoadErrorHandlingPolicy(Patient { started }) })

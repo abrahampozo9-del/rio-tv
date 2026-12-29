@@ -419,13 +419,14 @@ object Jellyfin {
     /**
      * Devuelve la URL reproducible (directa o transcodificada HLS) para un ítem. Hay que pedirla con `authHeader`.
      * Llega tal cual siempre que se puede; `convert` es para lo que la tele no ha sabido reproducir así.
+     * `voices`, para «Voces claras»: qué pista de sonido se estaba oyendo, que tiene que llegar con todos sus canales.
      */
-    suspend fun playbackUrl(item: Item, convert: Convert = Convert.NOTHING): Pair<String, String> = withContext(Dispatchers.IO) {
+    suspend fun playbackUrl(item: Item, convert: Convert = Convert.NOTHING, voices: Int? = null): Pair<String, String> = withContext(Dispatchers.IO) {
         val uid = Prefs.userId ?: throw RuntimeException("Sin sesión")
         val audio = Playable.audioCodecs()
         val body = JSONObject()
             .put("UserId", uid)
-            .put("DeviceProfile", Playable.profile(convert, audio))
+            .put("DeviceProfile", Playable.profile(convert, audio, surround51 = voices != null))
             .put("StartTimeTicks", item.positionTicks)
             .put("IsPlayback", true)
             .put("AutoOpenLiveStream", true)
@@ -437,8 +438,9 @@ object Jellyfin {
         fun ask() = JSONObject(request("POST", "/Items/${item.id}/PlaybackInfo", body))
         var res = ask()
         fun source() = res.optJSONArray("MediaSources")?.optJSONObject(0)
+        val wanted = voices?.let { position -> source()?.let { Playable.audioIndex(it, position) } }
         // Con otra pista de sonido que sí suene, no hace falta convertir nada
-        source()?.takeIf { !it.optBoolean("SupportsDirectPlay") }?.let { Playable.otherAudio(it, audio) }?.let {
+        (wanted ?: source()?.takeIf { !it.optBoolean("SupportsDirectPlay") }?.let { Playable.otherAudio(it, audio) })?.let {
             body.put("AudioStreamIndex", it)
             res = ask()
         }
@@ -469,6 +471,18 @@ object Jellyfin {
     fun reportStopped(itemId: String, sessionId: String, positionTicks: Long) {
         stopReport = CoroutineScope(Dispatchers.IO).launch {
             report(Event.STOP, itemId, sessionId, positionTicks, paused = true)
+        }
+    }
+
+    /** Que el PC deje de convertir lo que ya no se va a ver. */
+    fun stopConverting(sessionId: String) {
+        if (sessionId.isEmpty()) return
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                request("DELETE", "/Videos/ActiveEncodings?deviceId=${Prefs.deviceId}&playSessionId=$sessionId")
+            } catch (_: Exception) {
+                // El servidor lo acaba parando él solo
+            }
         }
     }
 

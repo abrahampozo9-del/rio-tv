@@ -18,6 +18,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -78,6 +79,8 @@ class PlayerActivity : Screen() {
     private var unreadable = false // el reproductor no ha entendido ni el archivo: suele estar a medio descargar
     private var unsupported = Convert.NOTHING // lo que falta en una película del disco, que ningún PC convierte
     private var convert = Convert.NOTHING // lo que se le ha pedido al PC que convierta
+    private var voicesTrack: Int? = null // con «Voces claras», la pista que el PC convierte porque este aparato no la abre
+    private var changingVoices = false // la carga que viene no es culpa del wifi
     private var inFront = false
     private var resumePlaying = false
 
@@ -174,11 +177,11 @@ class PlayerActivity : Screen() {
 
     private fun openMovie(what: Item) {
         findViewById<PlayerView>(R.id.player).useController = false // hasta que empiece, para no tapar el aviso
-        showMessage("Preparando…", keep = true)
+        showMessage(if (changingVoices) CHANGING else "Preparando…", keep = true)
         watch.open(now)
         CoroutineScope(Dispatchers.Main).launch {
             try {
-                val (url, session) = Movies.playbackUrl(what, convert)
+                val (url, session) = Movies.playbackUrl(what, convert, voicesTrack)
                 val p = player ?: return@launch
                 movie?.open(what, url, session)
                 // Si mientras tanto se ha salido con el botón de inicio, no debe sonar por detrás
@@ -240,7 +243,10 @@ class PlayerActivity : Screen() {
 
         /** Lo que la tele no entiende no siempre da error: puede quedarse sin imagen o sin sonido. */
         override fun onTracksChanged(tracks: Tracks) {
-            if (movie != null) showSubtitleButton()
+            if (movie != null) {
+                showSubtitleButton()
+                showVoicesButton()
+            }
             fun missing(type: Int) = tracks.containsType(type) && !tracks.isTypeSupported(type, true)
             val what = when {
                 zapper != null -> return
@@ -262,6 +268,7 @@ class PlayerActivity : Screen() {
                     watch.ready(now)
                     if (player?.currentTracks?.isTypeSelected(C.TRACK_TYPE_VIDEO) != true) shown() // solo hay sonido
                     unreadable = false
+                    changingVoices = false
                     if (zapper == null) {
                         handler.removeCallbacks(slowMovie)
                         when (unsupported) {
@@ -287,7 +294,7 @@ class PlayerActivity : Screen() {
                 } else if (started) {
                     watch.buffering(now, asked = now - seekedAt < SEEK_QUIET_MS)
                     handler.removeCallbacks(slowMovie)
-                    handler.postDelayed(slowMovie, 3000)
+                    if (changingVoices) showMessage(CHANGING, keep = true) else handler.postDelayed(slowMovie, 3000)
                 }
                 // Una emisión en directo no debería terminar
                 // Y al acabar una película o un episodio, se vuelve a su ficha
@@ -489,6 +496,7 @@ class PlayerActivity : Screen() {
 
     private fun prepareMovieControls(view: PlayerView) {
         findViewById<Button>(R.id.subtitles).setOnClickListener { changeSubtitles() }
+        findViewById<Button>(R.id.voices).setOnClickListener { changeVoices() }
         // De diez en diez segundos; con la tecla mantenida se avanza deprisa
         findViewById<DefaultTimeBar>(MediaR.id.exo_progress).run {
             setKeyTimeIncrement(SEEK_MS)
@@ -529,6 +537,7 @@ class PlayerActivity : Screen() {
             return
         }
         showSubtitleButton()
+        showVoicesButton()
         showEnd(player?.currentPosition ?: return)
     }
 
@@ -566,6 +575,57 @@ class PlayerActivity : Screen() {
         val options = Subtitles.options(p.currentTracks)
         val next = options.getOrNull(options.indexOfFirst { it.isOn } + 1)
         if (next == null) Subtitles.turnOff(p) else Subtitles.turnOn(p, next)
+    }
+
+    private fun audioPlaying(): Tracks.Group? =
+        player?.currentTracks?.groups?.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }
+
+    private fun Tracks.Group.selected() = (0 until length).first { isTrackSelected(it) }
+
+    /** Sin sonido no hace falta, y con un disco no hay PC que abra lo que este aparato no sabe. */
+    private fun showVoicesButton() {
+        val button = findViewById<Button>(R.id.voices)
+        val on = movie?.voices?.on == true
+        val audio = audioPlaying()
+        val useful = on || audio != null && (!onDisk || Voices.canOpen(audio.getTrackFormat(audio.selected())))
+        button.text = if (on) "Voces claras: sí" else "Voces claras: no"
+        if (!useful && button.isFocused) findViewById<View>(MediaR.id.exo_play_pause).requestFocus()
+        button.visibility = if (useful) View.VISIBLE else View.GONE
+    }
+
+    /** La película sigue por donde iba, tras un momento de carga. */
+    private fun changeVoices() {
+        val p = player ?: return
+        val voices = movie?.voices ?: return
+        if (p.playbackState != Player.STATE_READY) return // aún está con el cambio anterior
+        val converting = movie?.sessionId
+        if (voices.on) {
+            voices.on = false
+            changingVoices = true
+            if (voicesTrack != null) {
+                voicesTrack = null
+                Jellyfin.stopConverting(converting ?: "") // si no, el PC sigue un rato para nada
+                convertMovie(Convert.NOTHING)
+                return
+            }
+        } else {
+            val audio = audioPlaying() ?: return
+            val track = audio.selected()
+            voices.on = true
+            changingVoices = true
+            if (!Voices.canOpen(audio.getTrackFormat(track))) {
+                voicesTrack = p.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.indexOf(audio)
+                convertMovie(Convert.AUDIO)
+                return
+            }
+            // La misma pista: al dejar de ir tal cual a la tele podría elegir otra, en otro idioma
+            p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+                .setOverrideForType(TrackSelectionOverride(audio.mediaTrackGroup, track)).build()
+        }
+        seekedAt = now // esta carga la ha pedido quien mira: no es un corte
+        showVoicesButton()
+        p.stop()
+        p.prepare()
     }
 
     private fun showMessage(text: String, keep: Boolean = false) {
@@ -767,6 +827,7 @@ class PlayerActivity : Screen() {
         const val BACK_TWICE_MS = 1500L
         const val SEEK_MS = 10_000L
         const val SEEK_QUIET_MS = 3000L // cargar justo después de avanzar no es un corte
+        const val CHANGING = "Cambiando el sonido…"
         const val DAMAGED = "Este vídeo no se puede leer: parece dañado o a medio descargar. Pulsa Atrás para elegir otro."
         val CLOCK = SimpleDateFormat("H:mm", Locale("es"))
     }

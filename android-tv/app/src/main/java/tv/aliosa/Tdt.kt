@@ -57,7 +57,9 @@ object Tdt {
             val name = entry.name.replace(notes, "")
             val same = if (known != null) byId[known] else byUrl[entry.streams[0].url] ?: byName[key(name)]
             if (same != null) found.getOrPut(same) { mutableListOf() }.add(entry)
-            else added.getOrPut(key(name)) { mutableListOf() }.add(entry.copy(name = name))
+            else added.getOrPut(key(name)) { mutableListOf() }
+                // Si IPTV-org deja de traer uno de los de siempre, sigue en su sitio con la señal de aquí
+                .add(entry.copy(name = name, tvgId = known ?: entry.tvgId, guideId = entry.tvgId.ifEmpty { null }))
         }
         val old = channels.map { ch ->
             val more = found[ch] ?: return@map if (ch.id in andalusian) ch.copy(region = ANDALUSIA) else ch

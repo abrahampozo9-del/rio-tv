@@ -648,10 +648,18 @@ class PlayerActivity : Screen() {
             else -> 0
         }
         if (zapper == null) return seekKey(event) || super.dispatchKeyEvent(event)
-        // En la página oficial las flechas recorren la página; con su vídeo a pantalla completa, cambian de canal
+        // El navegador se queda con el primer Atrás para quitar la pantalla completa, y no se notaría nada
+        if (event.keyCode == KeyEvent.KEYCODE_BACK && page != null) {
+            @Suppress("DEPRECATION")
+            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) onBackPressed()
+            return true
+        }
+        // Con la página oficial a la vista las flechas la recorren; mientras carga y con su vídeo puesto, cambian de canal
         val arrow = event.keyCode == KeyEvent.KEYCODE_DPAD_UP || event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN
-        if (event.keyCode != KeyEvent.KEYCODE_BACK && !askingCookies) page?.touched()
-        if (step == 0 || arrow && page?.isFullScreen == false) return super.dispatchKeyEvent(event)
+        if (step == 0 || arrow && (askingCookies || page?.needsArrows == true)) {
+            if (!askingCookies) page?.touched()
+            return super.dispatchKeyEvent(event)
+        }
         // Una pulsación, un canal: la tecla mantenida se repite sola y pasaría varios de golpe
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) zap(step)
         return true

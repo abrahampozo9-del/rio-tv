@@ -98,6 +98,9 @@ object Live {
     private const val SPARE_IPTV = "https://raw.githubusercontent.com/iptv-org/iptv/master/streams/es.m3u"
     private const val SPARE_TDT = "https://www.tdtchannels.com/lists/tv.m3u8"
 
+    /** Lo que deja `canales/revisar.py`: qué señales iban y cuáles no en la última revisión. */
+    private val checkedList get() = "${Updater.feed}/canales.json"
+
     private var ready: Pair<List<Long>, List<Section>>? = null // de cuándo son los archivos y lo que salió de ellos
     private val loading = Mutex()
 
@@ -106,10 +109,13 @@ object Live {
         withContext(Dispatchers.IO) {
             val list = async { Download.file("canales.m3u", LIST, HOUR_MS, 48 * HOUR_MS, HEADER) }
             // Las señales de reserva ayudan, pero sin ellas también se ve la tele
-            val spares = listOf("reserva1.m3u" to SPARE_IPTV, "reserva2.m3u" to SPARE_TDT).map { (name, url) ->
+            val spares = listOf(
+                Triple("reserva1.m3u", SPARE_IPTV, HEADER), Triple("reserva2.m3u", SPARE_TDT, HEADER),
+                Triple("canales.json", checkedList, "{")
+            ).map { (name, url, start) ->
                 async {
                     try {
-                        Download.file(name, url, 12 * HOUR_MS, 7 * 24 * HOUR_MS, HEADER)
+                        Download.file(name, url, 12 * HOUR_MS, 7 * 24 * HOUR_MS, start)
                     } catch (_: IOException) {
                         null
                     }
@@ -118,8 +124,9 @@ object Live {
             val files = listOf(list.await()) + spares.awaitAll()
             val dates = files.map { it?.lastModified() ?: 0 }
             ready?.takeIf { it.first == dates }?.let { return@withContext it.second }
-            val (iptv, tdt) = files.drop(1).map { it?.let { f -> entries(f.readText()) }.orEmpty() }
-            val sections = sections(Official.addTo(withSpares(parse(files[0]!!.readText()), iptv, tdt)))
+            val (iptv, tdt) = files.subList(1, 3).map { it?.let { f -> entries(f.readText()) }.orEmpty() }
+            val checked = Checked.read(files[3])
+            val sections = sections(Official.addTo(withSpares(parse(files[0]!!.readText()), iptv, tdt, checked)))
             if (sections.isEmpty()) throw IOException("la lista ha llegado vacía")
             ready = dates to sections
             sections
@@ -134,14 +141,16 @@ object Live {
         .sortedBy { it.name.lowercase() }
 
     /** Añade a cada canal las otras direcciones donde también se emite, y los canales que solo están en TDTChannels. */
-    fun withSpares(channels: List<Channel>, iptv: List<Channel>, tdt: List<Channel>): List<Channel> {
+    fun withSpares(
+        channels: List<Channel>, iptv: List<Channel>, tdt: List<Channel>, checked: Checked = Checked()
+    ): List<Channel> {
         val byId = iptv.groupBy { it.tvgId }
         val known = channels.map { ch ->
             // Las que llevan [ID] son plantillas de anuncios sin rellenar
             val extra = byId[ch.tvgId].orEmpty().flatMap { it.streams }.filter { "[" !in it.url }
             ch.copy(streams = (ch.streams + extra).distinctBy { it.url })
         }
-        return Tdt.merge(known, tdt).map { it.copy(streams = it.streams.take(MAX_STREAMS)) }
+        return Tdt.merge(known, tdt).map { it.copy(streams = checked.sort(it.streams).take(MAX_STREAMS)) }
             .sortedBy { it.name.lowercase() }
     }
 

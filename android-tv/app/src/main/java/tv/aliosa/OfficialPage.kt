@@ -75,6 +75,9 @@ class OfficialPage(
     /** Con el vídeo a pantalla completa ya no hay nada que recorrer: arriba y abajo pueden cambiar de canal. */
     val isFullScreen get() = full != null
 
+    /** La página está a la vista y hay que recorrerla. Mientras carga tapada, las flechas cambian de canal. */
+    val needsArrows get() = ready && !covered && !isFullScreen
+
     @SuppressLint("SetJavaScriptEnabled")
     fun open() {
         try {

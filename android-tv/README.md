@@ -128,6 +128,10 @@ guárdala y no la subas. Si se pierde, hay que desinstalar la app una vez.
   lo dice y vuelve sola a los canales. Las condiciones de cada
   cadena pueden limitar que su web se enseñe dentro de otra app: compruébalas.
 
+- Revisión de canales: `canales/revisar.py` prueba las señales de las dos listas (IPTV-org y
+  TDTChannels), dice qué ha cambiado y escribe `canales.json`. Publicado en la rama `descargas`, la app lo
+  lee cada 12 horas y prueba antes las señales que iban (`Checked`); sin él, todo sigue igual. Nunca quita
+  un canal. Las direcciones nuevas de TDTChannels las coge la app sola.
 - Al entrar en TV se abre el último canal visto. Cada canal prueba sus señales de
   reserva antes de saltar, y se ve qué echan ahora y después (`Guide`).
 - CÁMARA (`CameraActivity`): cámaras de la red de casa por RTSP. Con varias, se
@@ -139,7 +143,6 @@ guárdala y no la subas. Si se pierde, hay que desinstalar la app una vez.
 
 ## Pendiente
 
-- Aviso de canales caídos.
 - Búsqueda en el catálogo y orden por género/año.
 - Elegir subtítulos y pista de audio en el reproductor.
 - Encontrar solo el servidor Jellyfin de la red (para no depender de la IP).

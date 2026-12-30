@@ -18,7 +18,7 @@ import java.util.concurrent.Executors
  * Solo da el vídeo y el cartel de lo que se ha mandado, y solo a quien sabe la clave que va en la dirección.
  */
 class CastServer(private val movie: String?, private val file: Uri?, private val stats: CastStats = CastStats()) {
-    private val key = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+    private val key = ByteArray(16).also { SecureRandom().nextBytes(it) }.hex()
     private val server = ServerSocket(0)
     private val pool = Executors.newCachedThreadPool()
     // Cada envío, su carpeta, y fuera las de antes por si la app se cerró de golpe

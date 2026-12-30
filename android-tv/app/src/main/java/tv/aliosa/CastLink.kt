@@ -8,6 +8,7 @@ import java.net.InetSocketAddress
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocket
@@ -126,7 +127,7 @@ class CastLink(private val host: String, private val port: Int, private val onSt
 
     fun close() {
         closed = true
-        writer.execute { try { socket?.close() } catch (_: IOException) { } }
+        queue { try { socket?.close() } catch (_: IOException) { } }
         writer.shutdown()
     }
 
@@ -144,13 +145,19 @@ class CastLink(private val host: String, private val port: Int, private val onSt
         if (topic != CONNECTION && topic != HEARTBEAT) more.put("requestId", ids.getAndIncrement())
         val data = CastMessage(ME, to, topic, more.put("type", type).toString()).encode()
         val size = byteArrayOf((data.size ushr 24).toByte(), (data.size ushr 16).toByte(), (data.size ushr 8).toByte(), data.size.toByte())
-        if (!writer.isShutdown) writer.execute {
+        queue {
             try {
                 socket?.outputStream?.run { write(size + data); flush() }
             } catch (e: IOException) {
                 lost(e.message ?: "cortado")
             }
         }
+    }
+
+    /** Al cortarse la conexión se cierra sola, y quien la usa aún puede mandarle algo o cerrarla otra vez: ya no cuenta. */
+    private fun queue(work: () -> Unit) = try {
+        writer.execute(work)
+    } catch (_: RejectedExecutionException) {
     }
 
     private fun listen(s: SSLSocket) {

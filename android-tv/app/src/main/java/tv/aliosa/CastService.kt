@@ -11,6 +11,7 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import androidx.core.content.ContextCompat
 
 /** Mientras se ve algo en el Chromecast la película pasa por el móvil: que no se duerma aunque se apague la pantalla. */
 class CastService : Service() {
@@ -37,7 +38,7 @@ class CastService : Service() {
     }
 
     override fun onDestroy() {
-        running = null
+        if (running === this) running = null
         power?.release()
         wifi?.release()
         super.onDestroy()
@@ -61,7 +62,15 @@ class CastService : Service() {
         private var shown: Pair<String?, String?>? = null
 
         /** Si aún está arrancando se para sola: pararla antes de que avise a Android cierra la app. */
-        fun stop() { running?.stopSelf() }
+        fun stop() {
+            running?.stopSelf()
+            running = null
+        }
+
+        /** Si ya está en marcha no se vuelve a pedir: al bajar la calidad con la app detrás, Android podría no dejar. */
+        fun start() {
+            if (running == null) ContextCompat.startForegroundService(App.ctx, Intent(App.ctx, CastService::class.java))
+        }
 
         fun update() {
             val now = Cast.item?.title to Cast.device?.name

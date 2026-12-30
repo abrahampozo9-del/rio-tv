@@ -231,6 +231,7 @@ class PlayerActivity : Screen() {
     }
 
     private fun convertMovie(what: Convert) {
+        movie?.sessionId?.let(Jellyfin::stopConverting) // si no, el PC sigue un rato con la de antes para nada
         convert = what
         player?.stop()
         openMovie(item!!.copy(positionTicks = (player?.currentPosition ?: 0) * 10_000))
@@ -618,13 +619,11 @@ class PlayerActivity : Screen() {
         val p = player ?: return
         val voices = movie?.voices ?: return
         if (p.playbackState != Player.STATE_READY) return // aún está con el cambio anterior
-        val converting = movie?.sessionId
         if (voices.on) {
             voices.on = false
             changingVoices = true
             if (voicesTrack != null) {
                 voicesTrack = null
-                Jellyfin.stopConverting(converting ?: "") // si no, el PC sigue un rato para nada
                 convertMovie(Convert.NOTHING)
                 return
             }

@@ -166,8 +166,8 @@ class SettingsActivity : Screen() {
                     "Ya tienes la última"
                 } else {
                     status.text = "Instalando la ${release.name}. RIO TV se cerrará; ábrela otra vez."
-                    withContext(Dispatchers.IO) { Updater.installReady(asked = true) }
-                    status.text
+                    if (withContext(Dispatchers.IO) { Updater.installReady(asked = true) }) status.text
+                    else "No se pudo instalar. Prueba más tarde."
                 }
             } catch (e: Exception) {
                 if (Phone.on && e.message == "HTTP 404") "Ya tienes la última" // aún no se ha publicado ninguna de móvil

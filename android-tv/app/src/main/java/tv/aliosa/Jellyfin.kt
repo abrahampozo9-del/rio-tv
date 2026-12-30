@@ -698,8 +698,23 @@ object Images {
     private fun bytes(url: String): ByteArray {
         val dir = File(App.ctx.cacheDir, "imagenes").apply { mkdirs() }
         val key = MessageDigest.getInstance("SHA-256").digest(url.toByteArray())
-        val file = File(dir, key.joinToString("") { "%02x".format(it) })
+        val file = File(dir, key.hex())
         if (file.exists() && System.currentTimeMillis() - file.lastModified() < WEEK_MS) return file.readBytes()
+        val fresh = try {
+            download(url)
+        } catch (e: IOException) {
+            // Con el PC apagado o sin internet, mejor la de hace más de una semana que un hueco
+            if (file.exists()) return file.readBytes()
+            throw e
+        }
+        // Se escribe aparte y se renombra: un corte no deja una imagen a medias
+        val part = File.createTempFile("img", null, dir)
+        part.writeBytes(fresh)
+        part.renameTo(file)
+        return fresh
+    }
+
+    private fun download(url: String): ByteArray {
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 8000
         conn.readTimeout = 12000
@@ -709,12 +724,7 @@ object Images {
             conn.errorStream?.close()
             throw IOException("HTTP ${conn.responseCode}")
         }
-        val fresh = conn.inputStream.use { it.readBytes() }
-        // Se escribe aparte y se renombra: un corte no deja una imagen a medias
-        val part = File.createTempFile("img", null, dir)
-        part.writeBytes(fresh)
-        part.renameTo(file)
-        return fresh
+        return conn.inputStream.use { it.readBytes() }
     }
 
     /** Suelta imágenes de la memoria; las que hagan falta se vuelven a leer del almacenamiento. */

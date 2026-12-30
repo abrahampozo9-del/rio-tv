@@ -1,7 +1,6 @@
 package tv.aliosa
 
 import android.content.Context
-import android.content.Intent
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
@@ -10,7 +9,6 @@ import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Handler
 import android.os.Looper
-import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -91,7 +89,7 @@ object Cast {
         seconds = movie.positionTicks / 10_000_000.0
         secondsAt = now()
         duration = movie.runtimeTicks / 10_000_000.0
-        ContextCompat.startForegroundService(App.ctx, Intent(App.ctx, CastService::class.java))
+        CastService.start()
         changed()
         val speeds = stats
         if (Reports.on && about.length() == 0) CoroutineScope(Dispatchers.Main).launch {

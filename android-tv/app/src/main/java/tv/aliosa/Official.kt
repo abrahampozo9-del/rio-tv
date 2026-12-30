@@ -30,8 +30,9 @@ object Official {
 
     /** Añade la página al final de las señales de cada canal, y los canales que no están en ninguna lista. */
     fun addTo(channels: List<Channel>): List<Channel> {
+        val names = channels.asReversed().associateBy { key(it.name) } // si hay varios, el primero
         val found = pages.associateWith { page ->
-            channels.firstOrNull { it.id == page.id } ?: channels.firstOrNull { key(it.name) == key(page.name) }
+            channels.firstOrNull { it.id == page.id } ?: names[key(page.name)]
         }
         val byChannel = found.entries.mapNotNull { (page, ch) -> ch?.let { it to page } }.toMap()
         return channels.map { ch ->

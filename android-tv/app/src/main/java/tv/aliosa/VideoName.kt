@@ -19,6 +19,7 @@ data class VideoName(val title: String, val year: Int?, val season: Int?, val ep
             "(?i)(?<![a-z0-9])(2160p|1080[pi]|720p|576p|480p|4k|uhd|hdr(10)?|blu-?ray|b[dr]-?rip|bdremux|remux|web-?dl|web-?rip|" +
                 "hdtv|hd-?rip|dvd-?rip|dvd|[xh][ .]?26[45]|hevc|xvid|divx|castellano|spanish|dual|multi|vose|ac3|dts)(?![a-z0-9])"
         )
+        private val blanks = Regex("\\s+")
         private val seasonFolder = Regex("(?i)^(season|temporada|temp|s|t)[ ._-]*(\\d{1,2})$")
 
         /** `folders` son las carpetas en las que está, de fuera a dentro. */
@@ -46,7 +47,7 @@ data class VideoName(val title: String, val year: Int?, val season: Int?, val ep
             quality.find(t)?.let { t = t.substring(0, it.range.first) }
             // Los puntos y guiones bajos hacen de espacios solo si no hay espacios de verdad
             if (!t.trim().contains(' ')) t = t.replace('.', ' ')
-            return t.replace('_', ' ').replace(Regex("\\s+"), " ")
+            return t.replace('_', ' ').replace(blanks, " ")
                 .trimStart(' ', '-', '.', '–', ')', ']').trimEnd(' ', '-', '.', '–', '(', '{')
         }
     }

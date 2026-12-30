@@ -182,6 +182,7 @@ class CameraActivity : Screen() {
     private fun showPicker() {
         stop()
         message(null)
+        menu.visibility = View.GONE
         form.visibility = View.GONE
         val cards = findViewById<LinearLayout>(R.id.cards)
         cards.removeAllViews()
@@ -288,6 +289,7 @@ class CameraActivity : Screen() {
         }
         findViewById<View>(R.id.remove).visibility = if (camera != null && cameras.size > 1) View.VISIBLE else View.GONE
         picker.visibility = View.GONE
+        menu.visibility = View.GONE // puede estar abierto si la cámara rechaza la contraseña en ese momento
         form.visibility = View.VISIBLE
         // Si la dirección ya está puesta, lo que falta es lo siguiente
         findViewById<View>(if (camera == null) R.id.address else R.id.user).requestFocus()

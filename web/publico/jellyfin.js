@@ -30,7 +30,7 @@ async function request(method, path, body, { server = get('server'), token, keep
       headers: { Authorization: auth(token), Accept: 'application/json', ...(body && { 'Content-Type': 'application/json' }) }
     })
   } catch {
-    throw new Problem('No se llega al PC de casa. Mira que esté encendido y que Tailscale esté activado en este móvil.')
+    throw new Problem('No se llega al PC de casa. Mira que esté encendido y que este móvil tenga internet.')
   }
   if (res.status === 401) throw new Problem('Hay que volver a entrar en el servidor, en AJUSTES.', 401)
   if (!res.ok) throw new Problem(`El PC ha contestado con un error (${res.status}).`, res.status)

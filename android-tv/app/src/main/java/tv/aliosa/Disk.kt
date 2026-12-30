@@ -139,11 +139,13 @@ object Disk {
         return found
     }
 
+    private val sample = Regex("(?i)(^|[^a-z])sample([^a-z]|$)")
+
     /** Fuera las muestras y los restos que dejan otros aparatos (los «._» del Mac y las papeleras). */
     fun isMovie(path: String): Boolean {
         val parts = path.split('/')
         return parts.none { it.startsWith(".") || it.startsWith("$") } &&
-            !Regex("(?i)(^|[^a-z])sample([^a-z]|$)").containsMatchIn(parts.last())
+            !sample.containsMatchIn(parts.last())
     }
 
     /** En el móvil: una película o un episodio, y no lo grabado con la cámara, de la pantalla o recibido por WhatsApp. */

@@ -24,4 +24,13 @@ class CastTest {
         assertEquals(95L to 99L, CastServer.part("bytes=-5", 100))
         assertNull(CastServer.part("bytes=100-", 100))
     }
+
+    @Test fun `quitarlo cuando la conexion ya se habia cortado no cierra la app`() {
+        val link = CastLink("127.0.0.1", 1, {}, {})
+        link.close() // lo que hace al perderse la conexión
+        link.stop() // lo que hace después Cast.finish
+        link.pause()
+    }
+
+    @Test fun `hexadecimal`() = assertEquals("00017f80ff", byteArrayOf(0, 1, 127, -128, -1).hex())
 }

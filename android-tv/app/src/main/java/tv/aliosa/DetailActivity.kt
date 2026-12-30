@@ -106,6 +106,7 @@ class DetailActivity : Screen() {
 
     /** La película necesita el vídeo, el sonido y la memoria que usa el tráiler. */
     override fun onPause() {
+        loadJob?.cancel() // si contestara ahora, cargaría la película otra vez por detrás de la que se está viendo
         trailerJob?.cancel()
         trailer?.stop()
         super.onPause()

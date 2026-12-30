@@ -210,7 +210,7 @@ object Reports {
             for (again in 0..(if (Phone.on) 2 else 0)) try {
                 if (again > 0) delay(15_000)
                 val id = JSONObject(Jellyfin.get("/System/Info/Public")).getString("Id")
-                val hash = MessageDigest.getInstance("SHA-256").digest(id.toByteArray()).joinToString("") { "%02x".format(it) }
+                val hash = MessageDigest.getInstance("SHA-256").digest(id.toByteArray()).hex()
                 Prefs.reportsHere = hash == server
                 upload()
                 break

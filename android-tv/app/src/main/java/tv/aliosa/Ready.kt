@@ -75,6 +75,7 @@ object Ready {
 
     fun soon(item: Item) {
         job?.cancel()
+        if (screens == 0) return // ya se ha salido: nadie la soltaría
         if (item.type !in listOf("Movie", "Episode", "Series") || movie?.has(item) == true) return
         val first = job == null
         job = CoroutineScope(Dispatchers.Main).launch {

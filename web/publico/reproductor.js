@@ -8,7 +8,7 @@ let timer = 0
 
 const say = (text = '') => { notice.textContent = text }
 /** Safari no deja empezar solo si el toque queda lejos: entonces basta con pulsar el botón del reproductor. */
-const begin = () => video.play().catch((e) => { if (e.name === 'NotAllowedError') say('Pulsa ▶ para empezar.') })
+const begin = () => video.play().catch((e) => { if (e.name !== 'NotAllowedError') return; clearTimeout(timer); say('Pulsa ▶ para empezar.') })
 
 function open(what, name) {
   now?.stop?.()
@@ -38,6 +38,7 @@ export function close() {
 }
 
 document.getElementById('cerrar').addEventListener('click', close)
+video.addEventListener('play', () => now?.waiting?.())
 video.addEventListener('playing', () => { clearTimeout(timer); say(); now?.playing?.() })
 video.addEventListener('error', () => { if (video.getAttribute('src')) now?.failed?.() })
 video.addEventListener('pause', () => now?.paused?.())
@@ -54,13 +55,17 @@ export function live(channel, where, lost) {
   box.hidden = false
   box.className = 'directo'
   let next = 0
-  const me = { failed: () => { if (now === me) tryNext() } }
+  const me = {
+    failed: () => { if (now === me) tryNext() },
+    // También al pulsar ▶ más tarde: hasta entonces no se espera a nada
+    waiting: () => { clearTimeout(timer); timer = setTimeout(tryNext, 12_000) }
+  }
   function tryNext() {
     clearTimeout(timer)
     if (next >= channel.urls.length) { empty(); say(); now = null; box.hidden = true; lost(); return }
     video.src = channel.urls[next++]
+    me.waiting()
     begin()
-    timer = setTimeout(tryNext, 12_000)
   }
   open(me, channel.nombre)
   // Con el vídeo parado a propósito, que no salte de señal

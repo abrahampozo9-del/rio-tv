@@ -25,7 +25,10 @@ pruebas fallan. Las pantallas y funciones nuevas sí hay que escribirlas aquí.
 
 ## Las películas del PC
 
-La página va por https, así que Jellyfin también tiene que ir por https. Con Tailscale en el PC y en el iPhone:
-activar los certificados HTTPS en su consola y, en el PC, `tailscale serve --bg 8096`. La dirección que da ese comando
-es la que se escribe en AJUSTES. Solo la ven los aparatos de esa red de Tailscale, aunque el nombre del PC sí queda en el
-registro público de certificados.
+La página va por https, así que Jellyfin también tiene que ir por https. Se hace con Tailscale Funnel en el PC, sin instalar
+nada en el iPhone: `tailscale funnel --bg --set-path=/RUTA-SECRETA 8096`. En AJUSTES se escribe la dirección que da ese
+comando, con su ruta.
+
+Esa dirección se abre desde cualquier sitio de internet y el nombre del PC queda en el registro público de certificados: lo
+secreto es la ruta. No hay que escribirla en el repositorio. En Jellyfin, solo el usuario del iPhone debe tener «Permitir
+conexiones remotas», y con contraseña. Se cierra con `tailscale funnel --https=443 --set-path=/RUTA-SECRETA off`.

@@ -232,7 +232,7 @@ object Updater {
                 digest.update(buffer, 0, n)
             }
         }
-        return digest.digest().joinToString("") { "%02x".format(it) }
+        return digest.digest().hex()
     }
 }
 

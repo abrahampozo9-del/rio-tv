@@ -68,7 +68,7 @@ object Download {
             // Hay redes que contestan a todo con su propia página
             if (part.reader().use { r -> start.any { r.read() != it.code } }) throw IOException("respuesta no válida")
             if (!part.renameTo(saved)) throw IOException("no se pudo guardar")
-        } catch (e: IOException) {
+        } catch (e: Exception) { // sin conexión, o una guía que llega mal escrita
             if (!saved.exists()) throw e
         }
         saved

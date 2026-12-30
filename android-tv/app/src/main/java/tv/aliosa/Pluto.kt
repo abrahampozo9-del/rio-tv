@@ -225,11 +225,12 @@ object Pluto {
     /** Pone los canales de Pluto en su categoría y añade los que faltan. */
     fun addTo(channels: List<Channel>): List<Channel> {
         val rest = channels.toMutableList()
+        val keys = channels.filter { it.region == null }.groupBy { key(it.name) } // una sola vez, y no en cada vuelta
         val ours = catalogue.flatMap { (group, entries) ->
             entries.map { e ->
                 val page = Stream(PAGE + e.number + "/", web = true)
                 val same = rest.firstOrNull { ch -> ch.streams.any { e.id in it.url } }
-                    ?: rest.firstOrNull { it.region == null && key(it.name) == key(e.name) }
+                    ?: keys[key(e.name)]?.firstOrNull { it in rest }
                 if (same == null) Channel(e.name, "Pluto${e.number}.es", "$LOGOS${e.id}/colorLogoPNG.png", listOf(group), listOf(page))
                 else {
                     rest.remove(same)

@@ -12,7 +12,8 @@ class CastStatsTest {
         assertNull(s.wifi())
         s.toTv(1_000_000, 4_000_000_000)
         assertEquals(8_000_000L, s.wifi())
-        assertEquals(1, Playable.castFor(s.wifi()!!))
+        assertEquals(2, Playable.castFor(s.wifi()!!))
+        assertEquals(listOf(0, 1, 2, 3, 2), listOf(12_000_000L, 9_000_000L, 6_000_000L, 2_000_000L, 0L).map { Playable.castFor(it) })
     }
 
     @Test fun `dice la calidad que pone en la lista del PC`() {

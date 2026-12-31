@@ -18,7 +18,7 @@ class CastAhead(private val folder: File, private val stats: CastStats = CastSta
 
     private var order = emptyList<String>()
     private val pieces = HashMap<String, Piece>()
-    private val pool = Executors.newFixedThreadPool(2)
+    private val pool = Executors.newFixedThreadPool(3) // cada conexión con el PC tiene su tope: juntas traen más
     private var made = 0
 
     init {

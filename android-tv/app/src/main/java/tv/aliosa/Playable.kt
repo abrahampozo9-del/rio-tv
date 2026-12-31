@@ -99,11 +99,12 @@ object Playable {
     }
 
     /** Las calidades para el Chromecast, de más a menos: bits por segundo, ancho y alto. Si va a tirones se baja a la siguiente. */
-    private val CAST = listOf(Triple(AWAY_BITRATE, 1920, 1080), Triple(4_000_000, 1280, 720), Triple(2_000_000, 1280, 720))
+    // Con menos de 5,7 Mbps, Jellyfin baja a 720p aunque se le pida 1080p (ResolutionNormalizer)
+    private val CAST = listOf(Triple(AWAY_BITRATE, 1920, 1080), Triple(5_700_000, 1920, 1080), Triple(4_000_000, 1280, 720), Triple(2_000_000, 1280, 720))
     val worstCast get() = CAST.lastIndex
 
-    /** La calidad que aguanta una conexión de tantos bits por segundo, con holgura para los bajones. Si no se sabe (0), la de en medio. */
-    fun castFor(speed: Long): Int = if (speed <= 0) 1 else CAST.indexOfFirst { it.first * 3L / 2 <= speed }.let { if (it < 0) CAST.lastIndex else it }
+    /** La calidad que aguanta una conexión de tantos bits por segundo, con holgura para los bajones. Si no se sabe (0), una de en medio. */
+    fun castFor(speed: Long): Int = if (speed <= 0) 2 else CAST.indexOfFirst { it.first * 3L / 2 <= speed }.let { if (it < 0) CAST.lastIndex else it }
 
     /** Lo que entiende hasta el Chromecast más viejo: H.264 a 1080p, 30 imágenes por segundo, sin HDR y con sonido estéreo. */
     fun castProfile(quality: Int = 0): JSONObject {

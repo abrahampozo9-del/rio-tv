@@ -12,10 +12,13 @@ import android.os.Looper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.Socket
 
 /** Mandar una película del móvil a un Chromecast. Solo en la versión de móvil. */
 object Cast {
@@ -62,16 +65,23 @@ object Cast {
         private set
     private var copy: Item? = null // la del PC que se manda en lugar de la guardada en el móvil
     private var stats = CastStats()
+    private var path = "" // cómo se llega al PC (Tunnel.State)
     private var watch = Watch()
     private var about = JSONObject() // qué Chromecast es (CastModel), si se comparten datos técnicos
+    private val losses = ArrayDeque<Long>() // cuándo se ha cortado
+    private var ended = "" // por qué ha acabado mal, para los datos técnicos
     private var seen = false // ha llegado a verse algo
 
-    fun start(movie: Item, to: Device) = start(movie, to, null, null)
+    fun start(movie: Item, to: Device) {
+        losses.clear()
+        start(movie, to, null, null)
+    }
 
     /** `lower` es la calidad a la que se baja; null, se elige sola. `fromPc` es la misma película en el PC, para no mandar la del móvil. */
     private fun start(movie: Item, to: Device, lower: Int?, fromPc: Item?) {
         if (active) finish(null, keepTv = to == device)
         quality = lower ?: 0
+        ended = ""
         cuts.clear()
         stats = CastStats()
         watch = Watch().apply { open(now()) }
@@ -115,7 +125,7 @@ object Cast {
                     lateinit var mine: CastLink
                     // Lo que diga una conexión que ya no es la de ahora no cuenta
                     mine = CastLink(to.host, to.port,
-                        { s -> handler.post { if (link === mine) status(s) } }, { why -> handler.post { if (link === mine) finish(why) } })
+                        { s -> handler.post { if (link === mine) status(s) } }, { e -> handler.post { if (link === mine) lost(e) } })
                     opened = mine
                     mine.open()
                     if (local != null) speeds.picture = picture(local, movie.runtimeTicks)
@@ -220,7 +230,7 @@ object Cast {
                     settle(duration)
                     finish(null)
                 }
-                "ERROR" -> finish("El Chromecast no ha podido con este vídeo.")
+                "ERROR" -> broken()
                 else -> finish(null) // lo han parado desde otro sitio
             }
         }
@@ -251,9 +261,59 @@ object Cast {
 
     private val progress = object : Runnable {
         override fun run() {
+            if (Tunnel.on && Reports.on) CoroutineScope(Dispatchers.Main).launch { path = withContext(Dispatchers.IO) { Tunnel.state().path } }
             report(Jellyfin.Event.PROGRESS)
             save()
             handler.postDelayed(this, PROGRESS)
+        }
+    }
+
+    /** Se ha cortado sin que nadie lo pidiera: en cuanto el Chromecast vuelve a contestar, sigue por donde iba. */
+    private fun lost(e: CastLink.Lost) {
+        ended = e.code
+        if (e.cut) again(e.why) else finish(e.why)
+    }
+
+    /** El Chromecast ha dejado de poder con el vídeo. */
+    private fun broken() {
+        ended = "error"
+        val why = "El Chromecast no ha podido con este vídeo."
+        val movie = item ?: return
+        val to = device ?: return
+        if (seen) return again(why)
+        if (!Disk.owns(movie.id) || copy != null) return finish(why)
+        // La del móvil no la entiende: se prueba con la del PC, que se la convierte
+        CoroutineScope(Dispatchers.Main).launch {
+            val there = withContext(Dispatchers.IO) { onPc(movie) }
+            if (item !== movie || !active) return@launch
+            if (there == null) finish(why) else start(movie, to, null, there)
+        }
+    }
+
+    private fun again(why: String) {
+        val movie = item ?: return
+        val to = device ?: return
+        val old = link
+        val t = now()
+        losses.removeAll { t - it > 10 * 60_000 }
+        // En pausa no se vuelve a poner sola
+        if (!seen || !(playing || waiting) || losses.size >= 3) return finish(why)
+        losses += t
+        val ticks = (position * 1e7).toLong()
+        settle(position)
+        playing = false
+        waiting = true
+        changed()
+        CoroutineScope(Dispatchers.Main).launch {
+            repeat(8) {
+                delay(2_000)
+                val there = withContext(Dispatchers.IO) {
+                    try { Socket().use { it.connect(InetSocketAddress(to.host, to.port), 3_000) }; true } catch (_: IOException) { false }
+                }
+                if (item !== movie || link !== old || !active) return@launch // mientras tanto se ha quitado
+                if (there) return@launch start(movie.copy(positionTicks = ticks), to, quality, copy?.copy(positionTicks = ticks))
+            }
+            finish(why)
         }
     }
 
@@ -302,7 +362,7 @@ object Cast {
         if (enough > quality) Prefs.saveCastQuality(to.id, enough)
         if (!Reports.on) return
         watch.pause(now())
-        val detail = watch.toJson()
+        val detail = watch.toJson().put("ended", ended).put("path", path).put("losses", losses.size)
         for (more in listOf(stats.toJson(), about)) more.keys().forEach { detail.put(it, more.get(it)) }
         @Suppress("DEPRECATION")
         val wifi = try { (App.ctx.getSystemService(Context.WIFI_SERVICE) as WifiManager).connectionInfo } catch (_: Exception) { null }

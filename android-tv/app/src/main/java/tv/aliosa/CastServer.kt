@@ -59,6 +59,7 @@ class CastServer(private val movie: String?, private val file: Uri?, private val
         }
         val out = s.getOutputStream()
         val body = method == "GET"
+        if (path.startsWith("/$key/")) stats.asked()
         when {
             method == "OPTIONS" -> head(out, 204)
             method != "GET" && method != "HEAD" -> head(out, 405)

@@ -27,8 +27,8 @@ object Tunnel {
         fun state(): String
     }
 
-    /** Cómo está. Con NEEDS_OK, [link] es la página donde el dueño del PC acepta este móvil. */
-    data class State(val name: String, val link: String, val error: String) {
+    /** Cómo está. `path`: si llega al PC «directo» o por un «repetidor». Con NEEDS_OK, [link] es la página donde el dueño del PC acepta este móvil. */
+    data class State(val name: String, val link: String, val error: String, val path: String = "") {
         val ready get() = name == "Running"
         val needsOk get() = name == "NeedsLogin" || name == "NeedsMachineAuth"
     }
@@ -74,7 +74,7 @@ object Tunnel {
     /** Pregunta por dentro: no se puede llamar desde el hilo de la pantalla. */
     fun state(): State {
         val o = try { JSONObject(link?.state() ?: "{}") } catch (_: Exception) { JSONObject() }
-        return State(o.optString("estado"), o.optString("enlace"), o.optString("error"))
+        return State(o.optString("estado"), o.optString("enlace"), o.optString("error"), o.optString("camino"))
     }
 
     private val connect = Runnable {

@@ -15,6 +15,7 @@ import (
 
 	"tailscale.com/envknob"
 	"tailscale.com/ipn"
+	"tailscale.com/ipn/ipnstate"
 	"tailscale.com/net/netmon"
 	"tailscale.com/tsnet"
 )
@@ -148,27 +149,50 @@ func Cambio(interfaz string) {
 	}
 }
 
-// Estado devuelve {"estado":"Running","enlace":"","error":""}. Con NeedsLogin, «enlace» es la página donde el dueño
+// Estado devuelve {"estado":"Running","enlace":"","error":"","camino":"directo"}. El camino hasta el PC puede ser «directo» o
+// por un «repetidor» de Tailscale, que va más lento; vacío si aún no se ha usado. Con NeedsLogin, «enlace» es la página donde el dueño
 // del PC acepta este móvil.
 func Estado() string {
 	mu.Lock()
-	s, e := server, fallo
+	s, e, pc := server, fallo, destino
 	mu.Unlock()
-	out := map[string]string{"estado": "Stopped", "enlace": "", "error": e}
+	out := map[string]string{"estado": "Stopped", "enlace": "", "error": e, "camino": ""}
 	if s != nil {
 		out["estado"] = "Starting"
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		if lc, err := s.LocalClient(); err != nil {
 			out["error"] = err.Error()
-		} else if st, err := lc.StatusWithoutPeers(ctx); err != nil {
+		} else if st, err := lc.Status(ctx); err != nil {
 			out["error"] = err.Error()
 		} else {
 			out["estado"], out["enlace"] = st.BackendState, st.AuthURL
+			out["camino"] = camino(st, pc)
 		}
 	}
 	b, _ := json.Marshal(out)
 	return string(b)
+}
+
+func camino(st *ipnstate.Status, pc string) string {
+	host, _, err := net.SplitHostPort(pc)
+	if err != nil {
+		return ""
+	}
+	for _, p := range st.Peer {
+		for _, ip := range p.TailscaleIPs {
+			if ip.String() != host {
+				continue
+			}
+			if p.CurAddr != "" {
+				return "directo"
+			}
+			if p.Relay != "" && p.Active {
+				return "repetidor"
+			}
+		}
+	}
+	return ""
 }
 
 // Nadie de la red privada puede entrar en el móvil.

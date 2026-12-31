@@ -12,8 +12,8 @@ val signingFile = File(System.getenv("ALIOSA_SIGNING") ?: "${System.getProperty(
 val tunel = file("libs/tunel.aar")
 
 // La del móvil lleva su propia cuenta de versiones, que tiene que subir siempre
-val movilCode = 107
-val movilName = "1.1.6"
+val movilCode = 108
+val movilName = "1.1.7"
 androidComponents.onVariants(androidComponents.selector().withBuildType("movil")) { variant ->
     variant.outputs.forEach {
         it.versionCode.set(movilCode)

@@ -68,10 +68,13 @@ data class CastMessage(val from: String, val to: String, val topic: String, val 
  * La conexión con un Chromecast, sin los servicios de Google: abre en él el reproductor que ya trae y le dice qué poner.
  * `onStatus` y `onLost` llegan desde otro hilo.
  */
-class CastLink(private val host: String, private val port: Int, private val onStatus: (Status) -> Unit, private val onLost: (String) -> Unit) {
+class CastLink(private val host: String, private val port: Int, private val onStatus: (Status) -> Unit, private val onLost: (Lost) -> Unit) {
 
     /** PLAYING, PAUSED, BUFFERING o IDLE; con IDLE, `reason` dice por qué se ha parado. */
     data class Status(val state: String, val reason: String, val seconds: Double, val duration: Double)
+
+    /** Por qué se ha acabado. Si es un corte (`cut`), y no que hayan puesto otra cosa, se puede volver a intentar. */
+    data class Lost(val why: String, val code: String, val cut: Boolean)
 
     private val ids = AtomicInteger(1)
     private val writer = Executors.newSingleThreadExecutor()
@@ -149,7 +152,7 @@ class CastLink(private val host: String, private val port: Int, private val onSt
             try {
                 socket?.outputStream?.run { write(size + data); flush() }
             } catch (e: IOException) {
-                lost(e.message ?: "cortado")
+                lost(CUT, "write", cut = true)
             }
         }
     }
@@ -167,7 +170,7 @@ class CastLink(private val host: String, private val port: Int, private val onSt
                 val first = try {
                     input.read()
                 } catch (_: java.net.SocketTimeoutException) { // 5 s de silencio
-                    if (now() - heard > QUIET) throw IOException("El Chromecast no contesta")
+                    if (now() - heard > QUIET) throw IOException(SILENT)
                     send(PLATFORM, HEARTBEAT, "PING")
                     if (media != 0) send(app, MEDIA, "GET_STATUS")
                     continue
@@ -182,7 +185,7 @@ class CastLink(private val host: String, private val port: Int, private val onSt
                 receive(message)
             }
         } catch (e: Exception) {
-            lost(e.message ?: "cortado")
+            lost(CUT, if (e.message == SILENT) "silent" else "read", cut = true)
         }
     }
 
@@ -191,8 +194,8 @@ class CastLink(private val host: String, private val port: Int, private val onSt
         when (o.optString("type")) {
             "PING" -> send(m.from, HEARTBEAT, "PONG")
             "PONG" -> if (media != 0) send(app, MEDIA, "GET_STATUS")
-            "CLOSE" -> if (m.from == app || m.from == PLATFORM) lost("Se ha cerrado en la tele")
-            "LAUNCH_ERROR" -> lost("El Chromecast no abre su reproductor")
+            "CLOSE" -> if (m.from == app || m.from == PLATFORM) lost("Se ha cerrado en la tele", "closed")
+            "LAUNCH_ERROR" -> lost("El Chromecast no abre su reproductor", "launch")
             "RECEIVER_STATUS" -> {
                 val apps = o.optJSONObject("status")?.optJSONArray("applications")
                 val mine = (0 until (apps?.length() ?: 0)).map { apps!!.getJSONObject(it) }.firstOrNull { it.optString("appId") == PLAYER }
@@ -201,7 +204,7 @@ class CastLink(private val host: String, private val port: Int, private val onSt
                     session = mine.optString("sessionId")
                     send(app, CONNECTION, "CONNECT")
                     sendPending()
-                } else if (mine == null && app.isNotEmpty()) lost("Se está viendo otra cosa en la tele")
+                } else if (mine == null && app.isNotEmpty()) lost("Se está viendo otra cosa en la tele", "other")
             }
             "LOAD_FAILED", "LOAD_CANCELLED", "INVALID_REQUEST" ->
                 if (media == 0) onStatus(Status("IDLE", "ERROR", 0.0, 0.0))
@@ -217,10 +220,10 @@ class CastLink(private val host: String, private val port: Int, private val onSt
         }
     }
 
-    private fun lost(why: String) {
+    private fun lost(why: String, code: String, cut: Boolean = false) {
         if (closed) return
         close()
-        onLost(why)
+        onLost(Lost(why, code, cut))
     }
 
     private fun now() = System.nanoTime() / 1_000_000
@@ -233,6 +236,8 @@ class CastLink(private val host: String, private val port: Int, private val onSt
         const val HEARTBEAT = "urn:x-cast:com.google.cast.tp.heartbeat"
         const val RECEIVER = "urn:x-cast:com.google.cast.receiver"
         const val MEDIA = "urn:x-cast:com.google.cast.media"
+        const val SILENT = "El Chromecast no contesta"
+        const val CUT = "Se ha cortado la conexión con el Chromecast. Mira que el móvil siga en el mismo wifi."
         const val QUIET = 25_000L
     }
 }

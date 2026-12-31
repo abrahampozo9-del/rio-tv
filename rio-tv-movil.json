@@ -1,1 +1,1 @@
-{"versionCode":107,"versionName":"1.1.6","sha256":"3f24b33eb314ec2151182393b332a3aac2be1f8d10c4b1b44f2748cb28aa0d9e","news":"La app ya no se cierra si se corta la conexión con el Chromecast, y varios arreglos más."}
+{"versionCode":108,"versionName":"1.1.7","sha256":"08c87fcde5250986230a6ef75b48941675d873d5f1e01bbec1f44d0bb27939e7","news":"Si se corta la conexión con el Chromecast, la película sigue sola. Y se ve en Full HD cuando tu conexión lo aguanta."}

@@ -1,8 +1,11 @@
 /** Los pódcast. Hace lo mismo que `Podcasts.kt` en la app de la tele, con los datos públicos de Apple. */
 import { Problem } from './jellyfin.js'
+import { parseTop, plainName } from './listas.js'
 
 const TOPICS = [['Los más escuchados en España', ''], ['Noticias y actualidad', 1489], ['Historia', 1487], ['Humor', 1303], ['Crímenes y misterio', 1488],
   ['Deportes', 1545], ['Salud', 1512], ['Cultura y sociedad', 1324], ['Ciencia', 1533], ['Música', 1310]]
+/** Estos solo tienen fila en iVoox. */
+const ONLY_IVOOX = [['Cine y televisión', 1309], ['Videojuegos y ocio', 1502], ['Ficción sonora', 1483], ['Tecnología', 1318], ['Economía', 1321], ['Arte y libros', 1301]]
 
 async function ask(url) {
   try {
@@ -35,36 +38,57 @@ function remember({ podcast, episode }, second, total) {
 
 // ---- Lo que hay ----
 
-const ES = new Set('el los las una con del para por y en es más como su lo al se'.split(' '))
-const OTHERS = ["els amb les i per és dels més seva seu hem aquest que's als et són sempre sense quan ja", 'the and of with to you for is your in on we', 'uma com não os e da do em são você']
-  .map((t) => new Set(t.split(' ')))
-/** Apple no dice el idioma: se nota en las palabras cortas. */
-export function spanish(text) {
-  const words = text.toLowerCase().replaceAll('’', "'").split(/[^\p{L}'·]+/u), count = (is) => words.filter(is).length
-  const es = count((w) => ES.has(w))
-  return OTHERS.every((o) => count((w) => o.has(w)) <= es) && count((w) => OTHERS[0].has(w) || /[àèòç]|^[ldsn]'|·/.test(w)) <= es
-}
+/** El catálogo de iVoox (`ivoox.mjs`), por orden de escucha; los que no son de iVoox van sin temas y solo sirven para buscar. Sin él sigue saliendo lo demás. */
+let ivoox = null
+const fromIvoox = () => (ivoox ??= ask('ivoox.json').then((all) => all.podcasts).catch(() => { ivoox = null; return [] }))
 
-export function parseTop(json) {
-  return [json.feed.entry ?? []].flat().map((e) => ({
-    id: e.id.attributes['im:id'], title: e['im:name'].label, author: e['im:artist']?.label ?? '', kind: e.category?.attributes.label ?? '',
-    image: e['im:image']?.at(-1)?.label.replace(/\/\d+x\d+bb\.\w+$/, '/600x600bb.jpg'), about: e.summary?.label ?? ''
-  })).filter((p) => spanish(`${p.title} ${p.about}`) && !/erótic/i.test(p.title)).map(({ about, ...p }) => p)
+/** Cada pódcast, en un solo sitio: los de iVoox, en las filas de iVoox, salvo los que ya están entre los más escuchados de España. */
+export function mix(rows, ivoox) {
+  const [first, ...topics] = rows, names = (all) => new Set(all.flatMap((p) => [p.id, plainName(p.title)]))
+  const has = (set) => (p) => set.has(p.id) || set.has(plainName(p.title))
+  const top = names(first[1]), theirs = names(ivoox), used = new Set()
+  const own = (topic) => {
+    const all = ivoox.filter((p) => !has(top)(p) && !used.has(p.id) && (!topic || p.topics.includes(topic))).slice(0, topic ? 60 : 40)
+    all.forEach((p) => used.add(p.id))
+    return all
+  }
+  return [[first[0], first[1]], ['Los más escuchados de iVoox', own()],
+    ...topics.flatMap(([title, all, topic]) => [[title, all.filter((p) => !has(theirs)(p))], [`${title}, en iVoox`, own(topic)]]),
+    ...ONLY_IVOOX.map(([title, topic]) => [`${title}, en iVoox`, own(topic)])]
 }
 
 let kept = null
 export async function popular() {
   if (kept && Date.now() - kept.at < 3_600_000) return kept.rows
-  const rows = await Promise.all(TOPICS.map(async ([title, topic]) =>
-    [title, await ask(`https://itunes.apple.com/es/rss/toppodcasts/limit=30/${topic && `genre=${topic}/`}json`).then(parseTop).catch(() => [])]))
-  if (rows.every(([, all]) => !all.length)) throw new Problem('No se han podido cargar los pódcast. Mira la conexión a internet y vuelve a probar.')
-  kept = { at: Date.now(), rows }
-  return rows
+  const [theirs, ...rows] = await Promise.all([fromIvoox(), ...TOPICS.map(async ([title, topic]) =>
+    [title, await ask(`https://itunes.apple.com/es/rss/toppodcasts/limit=30/${topic && `genre=${topic}/`}json`).then(parseTop).catch(() => []), topic])])
+  if (!theirs.length && rows.every(([, all]) => !all.length)) throw new Problem('No se han podido cargar los pódcast. Mira la conexión a internet y vuelve a probar.')
+  const mixed = mix(rows, theirs.filter((p) => p.topics.length))
+  if (theirs.length && rows.every(([, all]) => all.length)) kept = { at: Date.now(), rows: mixed } // si falta algo, a la siguiente se vuelve a pedir
+  return mixed
 }
 
 const program = (o) => ({ id: String(o.collectionId), title: o.collectionName, author: o.artistName ?? '', kind: o.primaryGenreName ?? '', image: o.artworkUrl600 })
 
+/** Los del catálogo que llevan todas las palabras, en el nombre o en quien lo hace. */
+export function matching(all, words) {
+  const wanted = plainName(words).split(' ').filter(Boolean)
+  return wanted.length ? all.filter((p) => { const t = plainName(`${p.title} ${p.author}`); return wanted.every((w) => t.includes(w)) }) : []
+}
+/** Delante, los que se llaman como lo que se busca; después, los demás, sin repetir. */
+export function merge(words, ...lists) {
+  const seen = new Set(), wanted = plainName(words)
+  const all = lists.flat().filter((p) => !seen.has(p.id) && seen.add(p.id))
+  return [...all.filter((p) => plainName(p.title).startsWith(wanted)), ...all.filter((p) => !plainName(p.title).startsWith(wanted))]
+}
+
 export async function search(words) {
+  const [own, apple] = await Promise.all([fromIvoox().then((all) => matching(all, words).slice(0, 30)), fromApple(words).catch((e) => e)])
+  if (!Array.isArray(apple) && !own.length) throw apple
+  return merge(words, own, Array.isArray(apple) ? apple : [])
+}
+
+async function fromApple(words) {
   const url = `https://itunes.apple.com/search?term=${encodeURIComponent(words)}&media=podcast&country=ES&lang=es_es&limit=30`
   // Apple rechaza algunas búsquedas y a la siguiente contesta
   for (let left = 3; ; left--) {

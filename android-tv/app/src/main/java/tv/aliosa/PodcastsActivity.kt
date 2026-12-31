@@ -20,6 +20,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** PÓDCAST: lo que está a medias, los que se siguen y los más escuchados por temas. También el resultado de buscar. */
 class PodcastsActivity : Screen() {
@@ -60,21 +61,23 @@ class PodcastsActivity : Screen() {
     /** Falso si no ha llegado nada y conviene probar otra vez. */
     private suspend fun load(): Boolean {
         popular = coroutineScope {
-            Podcasts.TOPICS.map { (title, topic) ->
-                async {
-                    try {
-                        row(title, Podcasts.top(topic))
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        null // las demás filas salen igual
-                    }
-                }
-            }.awaitAll().filterNotNull().filter { it.cards.isNotEmpty() }
+            val ivoox = async { orNothing { Podcasts.ivoox().filter { it.topics.isNotEmpty() } } }
+            val rows = Podcasts.TOPICS.map { (_, topic) -> async { orNothing { Podcasts.top(topic) } } }.awaitAll()
+            val theirs = ivoox.await()
+            withContext(Dispatchers.Default) { Podcasts.mix(rows, theirs) }.filter { it.second.isNotEmpty() }.map { (title, all) -> row(title, all) }
         }
         findViewById<View>(R.id.loading).visibility = View.GONE
         if (found == null) show()
         return popular.isNotEmpty()
+    }
+
+    /** Si una lista falla, las demás salen igual. */
+    private suspend fun orNothing(ask: suspend () -> List<Podcast>) = try {
+        ask()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        emptyList()
     }
 
     private fun row(title: String, all: List<Podcast>) = Row(title, all.map { Card(it.id, it.title, it.image, 0, it) }, R.layout.card_podcast)

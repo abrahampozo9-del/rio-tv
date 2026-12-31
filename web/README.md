@@ -23,6 +23,10 @@ pruebas fallan. Las pantallas y funciones nuevas sí hay que escribirlas aquí.
   ajusta a la conexión medida. Los subtítulos y AirPlay van en el reproductor de Apple.
 - Pódcast (`podcasts.js`): las mismas listas que la tele, pero los episodios los da Apple (los 200 últimos), porque iVoox no
   deja leer su RSS desde otra web. Por eso aquí no se puede pegar la dirección de un RSS.
+- Catálogo de iVoox (`ivoox.mjs`): iVoox no tiene uno para otras aplicaciones y su web no admite robots, así que no se toca. Una
+  vez al día se miran las listas públicas de Apple por temas y se guardan en `ivoox.json` los pódcast con el RSS en iVoox. También
+  lleva los demás más escuchados, sin temas, solo para el buscador. Lo leen la tele, el móvil y esta página. Si Apple no contesta,
+  se queda el último publicado o el `ivoox.json` de esta carpeta. Los que solo están en iVoox no salen: hay que pegar su dirección.
 - No lleva cámaras, Chromecast ni disco USB. Falta «Voces claras».
 
 ## Las películas del PC

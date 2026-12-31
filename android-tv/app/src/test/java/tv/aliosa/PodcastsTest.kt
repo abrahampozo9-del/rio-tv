@@ -70,4 +70,28 @@ class PodcastsTest {
         assertEquals("https://feeds.ivoox.com/feed_fg_f19701_filtro_1.xml", Podcasts.feedOf("https://www.ivoox.com/podcast-documentales-sonoros_sq_f19701_1.html"))
         assertEquals("https://x/rss", Podcasts.feedOf("https://x/rss"))
     }
+
+    private fun p(id: String, title: String, vararg topics: Int) = Podcast(id, title, feed = "https://x/$id", topics = topics.toList())
+
+    @Test fun `cada uno en un solo sitio, sin repetir los de ivoox y los de apple`() {
+        val rows = Podcasts.TOPICS.map { (_, topic) ->
+            when (topic) {
+                null -> listOf(p("1", "Uno"))
+                1487 -> listOf(p("1", "Uno"), p("2", "Dos"), p("9", "¡Tres!"), p("4", "Cuatro"))
+                else -> emptyList()
+            }
+        }
+        val many = (100..160).map { p("$it", "P$it", 1487) }
+        val mixed = Podcasts.mix(rows, listOf(p("1", "Uno", 1487), p("2", "Dos", 1487), p("3", "Trés", 1487)) + many).toMap()
+        assertEquals(listOf("1"), mixed["Los más escuchados en España"]!!.map { it.id })
+        assertEquals(listOf("2", "3", "100"), mixed["Los más escuchados de iVoox"]!!.take(3).map { it.id })
+        assertEquals(listOf("4"), mixed["Historia"]!!.map { it.id })
+        assertEquals((138..160).map { "$it" }, mixed["Historia, en iVoox"]!!.map { it.id })
+    }
+
+    @Test fun `buscar sin tildes y sin repetir`() {
+        val all = listOf(p("1", "Desorden mundial"), p("2", "La Órden Podcast"), p("2", "La Orden Podcast"))
+        assertEquals(listOf("2", "1"), Podcasts.merge("la orden", Podcasts.matching(all, "Orden") ).map { it.id })
+        assertTrue(Podcasts.matching(all, "  ").isEmpty())
+    }
 }

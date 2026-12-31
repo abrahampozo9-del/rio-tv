@@ -147,7 +147,8 @@ guárdala y no la subas. Si se pierde, hay que desinstalar la app una vez.
 - PÓDCAST (`Podcasts`, `PodcastsActivity`, `PodcastActivity`, `ListenActivity`, `ListenService`): sin cuenta, clave ni servidor. Los más
   escuchados en España por temas y el buscador son los públicos de Apple (si falla el buscador, el de fyyd.de); los episodios salen del RSS
   de cada pódcast, esté en iVoox o donde sea, y el sonido, de su propio servidor. En «Buscar» también se puede pegar la dirección de un RSS
-  o la de un pódcast en iVoox o Apple. De las listas se quita lo que no parece estar en español (`Podcasts.spanish`). Lo que se sigue y por
+  o la de un pódcast en iVoox o Apple. Las filas «en iVoox» salen de `ivoox.json`, que prepara a diario la versión web (`web/ivoox.mjs`);
+  un pódcast de iVoox no se repite en las filas de Apple (`Podcasts.mix`), y el buscador mira en los dos sitios. De las listas se quita lo que no parece estar en español (`Podcasts.spanish`). Lo que se sigue y por
   dónde se va se guarda en el aparato. En la tele se para al salir; en el móvil sigue con la pantalla apagada. Los episodios de pago de
   iVoox traen en su RSS solo un trozo y se marcan «Solo un avance». La publicidad que venga dentro del audio no se toca.
 - Al entrar en TV se abre el último canal visto. Cada canal prueba sus señales de

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -18,6 +19,7 @@ import java.io.StringReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.text.Normalizer
 import java.text.ParseException
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -27,7 +29,7 @@ import javax.xml.parsers.SAXParserFactory
 /** Un pódcast. `feed` es la dirección de su lista pública de episodios (RSS); a veces no se sabe hasta abrirlo. */
 data class Podcast(
     val id: String, val title: String, val author: String = "", val about: String = "", val image: String? = null,
-    val feed: String? = null, val kind: String = ""
+    val feed: String? = null, val kind: String = "", val topics: List<Int> = emptyList() // los temas, solo en el catálogo de iVoox
 ) {
     val facts get() = listOf(author, kind).filter { it.isNotBlank() }.joinToString("  ·  ")
 
@@ -75,14 +77,19 @@ data class Listening(val podcast: Podcast, val episode: PodcastEpisode, val seco
 }
 
 /**
- * Los pódcast. Las listas de los más escuchados y el buscador son los públicos de Apple, sin cuenta ni clave; los episodios salen
- * del RSS de cada pódcast y el sonido, del servidor de quien lo hace. Lo que se sigue y por dónde se va se queda en el aparato.
+ * Los pódcast. Las listas de los más escuchados y el buscador son los públicos de Apple, sin cuenta ni clave, y el catálogo de iVoox
+ * es el que se publica con la versión web (`web/ivoox.mjs`); los episodios salen del RSS de cada pódcast y el sonido, del servidor de quien lo hace. Lo que se sigue y por dónde se va se queda en el aparato.
  */
 object Podcasts {
     /** Las filas de la pantalla: el nombre y el número con el que Apple llama a cada tema. */
     val TOPICS = listOf(
         "Los más escuchados en España" to null, "Noticias y actualidad" to 1489, "Historia" to 1487, "Humor" to 1303, "Crímenes y misterio" to 1488,
         "Deportes" to 1545, "Salud" to 1512, "Cultura y sociedad" to 1324, "Ciencia" to 1533, "Música" to 1310
+    )
+    /** Estos solo tienen fila en iVoox. */
+    private val ONLY_IVOOX = listOf(
+        "Cine y televisión" to 1309, "Videojuegos y ocio" to 1502, "Ficción sonora" to 1483, "Tecnología" to 1318, "Economía" to 1321,
+        "Arte y libros" to 1301
     )
     private const val HALF_DAY_MS = 12 * 3600_000L
     private const val MANY = 200 // episodios que se enseñan de cada pódcast
@@ -121,20 +128,71 @@ object Podcasts {
 
     // ---- Lo que hay ----
 
-    /** Los más escuchados de un tema. Se guardan medio día; sin internet valen los de antes. */
-    suspend fun top(topic: Int?): List<Podcast> = withContext(Dispatchers.IO) {
-        val file = File(File(App.ctx.cacheDir, "podcasts").apply { mkdirs() }, "${topic ?: "todos"}.json")
+    /** Los más escuchados de un tema. */
+    suspend fun top(topic: Int?): List<Podcast> = kept(
+        "${topic ?: "todos"}.json", "https://itunes.apple.com/es/rss/toppodcasts/limit=30/${topic?.let { "genre=$it/" } ?: ""}json", ::parseTop
+    )
+
+    /** El catálogo de iVoox, por orden de escucha. Cambia una vez al día. Los que no son de iVoox van sin temas: solo sirven para buscar. */
+    suspend fun ivoox(): List<Podcast> = kept("ivoox.json", "https://abrahampozo9-del.github.io/rio-tv/ivoox.json", ::parseIvoox)
+
+    /** Lo que se baja se guarda medio día; sin internet vale lo de antes. */
+    private suspend fun kept(name: String, url: String, parse: (String) -> List<Podcast>): List<Podcast> = withContext(Dispatchers.IO) {
+        val file = File(File(App.ctx.cacheDir, "podcasts").apply { mkdirs() }, name)
         if (file.exists() && System.currentTimeMillis() - file.lastModified() in 0 until HALF_DAY_MS) try {
-            return@withContext parseTop(file.readText())
+            return@withContext parse(file.readText())
         } catch (_: Exception) {
         }
         try {
-            val text = get("https://itunes.apple.com/es/rss/toppodcasts/limit=30/${topic?.let { "genre=$it/" } ?: ""}json")
-            parseTop(text).also { file.writeText(text) }
+            val text = get(url)
+            parse(text).also { file.writeText(text) }
         } catch (e: Exception) {
             if (e is CancellationException || !file.exists()) throw e
-            parseTop(file.readText())
+            parse(file.readText())
         }
+    }
+
+    fun parseIvoox(json: String): List<Podcast> = JSONObject(json).getJSONArray("podcasts").let { all ->
+        (0 until all.length()).map { all.getJSONObject(it) }.map { o ->
+            val topics = o.getJSONArray("topics")
+            Podcast.from(o).copy(topics = (0 until topics.length()).map { topics.getInt(it) })
+        }
+    }
+
+    /**
+     * Cada pódcast, en un solo sitio: los de iVoox, en las filas de iVoox, salvo los que ya están entre los más escuchados de España.
+     * `rows` va en el orden de `TOPICS`; la que no haya llegado, vacía.
+     */
+    fun mix(rows: List<List<Podcast>>, ivoox: List<Podcast>): List<Pair<String, List<Podcast>>> {
+        val names = ivoox.associate { it.id to plainName(it.title) } // una vez: son más de mil
+        fun keys(all: List<Podcast>) = all.flatMapTo(hashSetOf()) { listOf(it.id, names[it.id] ?: plainName(it.title)) }
+        fun Set<String>.has(p: Podcast) = p.id in this || (names[p.id] ?: plainName(p.title)) in this
+        val top = keys(rows.first())
+        val theirs = keys(ivoox)
+        val used = hashSetOf<String>()
+        fun own(topic: Int?) = ivoox.asSequence().filter { (topic == null || topic in it.topics) && it.id !in used && !top.has(it) }
+            .take(if (topic == null) 40 else 60).toList().onEach { used += it.id }
+        return listOf(TOPICS[0].first to rows[0], "Los más escuchados de iVoox" to own(null)) +
+            TOPICS.zip(rows).drop(1).flatMap { (topic, all) ->
+                listOf(topic.first to all.filter { !theirs.has(it) }, "${topic.first}, en iVoox" to own(topic.second))
+            } + ONLY_IVOOX.map { (title, topic) -> "$title, en iVoox" to own(topic) }
+    }
+
+    /** Para comparar nombres: sin tildes, mayúsculas ni signos. */
+    fun plainName(text: String) = Normalizer.normalize(text, Normalizer.Form.NFD).replace(MARKS, "").lowercase().replace(SIGNS, " ").trim()
+    private val MARKS = Regex("\\p{M}+")
+    private val SIGNS = Regex("[^\\p{L}\\p{N}]+")
+
+    /** Los del catálogo que llevan todas las palabras, en el nombre o en quien lo hace. */
+    fun matching(all: List<Podcast>, words: String): List<Podcast> {
+        val wanted = plainName(words).split(' ').filter { it.isNotEmpty() }
+        return if (wanted.isEmpty()) emptyList() else all.filter { p -> plainName("${p.title} ${p.author}").let { name -> wanted.all { it in name } } }
+    }
+
+    /** Delante, los que se llaman como lo que se busca; después, los demás, sin repetir. */
+    fun merge(words: String, all: List<Podcast>): List<Podcast> {
+        val wanted = plainName(words)
+        return all.distinctBy { it.id }.distinctBy { it.feed ?: it.id }.partition { plainName(it.title).startsWith(wanted) }.let { it.first + it.second }
     }
 
     fun parseTop(json: String): List<Podcast> {
@@ -167,18 +225,37 @@ object Podcasts {
     /** Apple da la carátula del tamaño que se le pida. */
     private fun bigger(image: String) = image.replace(Regex("/\\d+x\\d+bb\\.\\w+$"), "/600x600bb.jpg")
 
-    /** Si el buscador de Apple no contesta, el de fyyd.de, que también es abierto. */
+    /** Busca a la vez en el catálogo de iVoox y en Apple. */
     suspend fun search(words: String): List<Podcast> = withContext(Dispatchers.IO) {
         address(words)?.let { return@withContext listOf(it) }
+        val own = async {
+            try {
+                matching(ivoox(), words).take(30)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+        val others = try {
+            everywhere(words)
+        } catch (e: IOException) {
+            own.await().ifEmpty { throw e }
+        }
+        merge(words, own.await() + others)
+    }
+
+    /** Si el buscador de Apple no contesta, el de fyyd.de, que también es abierto. */
+    private suspend fun everywhere(words: String): List<Podcast> {
         val q = URLEncoder.encode(words.trim(), "UTF-8")
         repeat(3) {
             try {
-                return@withContext parseApple(get("https://itunes.apple.com/search?term=$q&media=podcast&country=ES&lang=es_es&limit=30"))
+                return parseApple(get("https://itunes.apple.com/search?term=$q&media=podcast&country=ES&lang=es_es&limit=30"))
             } catch (_: IOException) {
                 delay(700) // rechaza algunas y a la siguiente contesta
             }
         }
-        parseFyyd(get("https://api.fyyd.de/0.2/search/podcast?title=$q&count=30"))
+        return parseFyyd(get("https://api.fyyd.de/0.2/search/podcast?title=$q&count=30"))
     }
 
     /** También vale pegar una dirección: la del RSS o la de la página del pódcast en iVoox o en Apple. */

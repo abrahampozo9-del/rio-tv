@@ -260,7 +260,7 @@ object Podcasts {
 
     /** También vale pegar una dirección: la del RSS o la de la página del pódcast en iVoox o en Apple. */
     private fun address(words: String): Podcast? {
-        val url = words.trim().takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: return null
+        val url = link(words) ?: return null
         Regex("^https?://podcasts\\.apple\\.com/.*/id(\\d+)").find(url)?.let { found ->
             return parseApple(get("https://itunes.apple.com/lookup?id=${found.groupValues[1]}&country=ES")).firstOrNull()
         }
@@ -268,9 +268,15 @@ object Podcasts {
         return open(feed) { parseFeed(it) }.let { Podcast(feed, it.title.ifEmpty { feed }, it.author, it.about, it.image, feed) }
     }
 
-    /** iVoox no enseña el RSS en su página, pero lleva el mismo número. */
-    fun feedOf(url: String) = Regex("ivoox\\.com/.*_sq_f(\\d+)_").find(url)
-        ?.let { "https://feeds.ivoox.com/feed_fg_f${it.groupValues[1]}_filtro_1.xml" } ?: url
+    /** La primera dirección que haya: al compartir, iVoox la manda dentro de un mensaje («¡Te recomiendo que escuches…!»). */
+    fun link(words: String) = Regex("https?://\\S+").find(words)?.value
+
+    /** iVoox no enseña el RSS en su página, pero lleva el mismo número. En el enlace corto de compartir va sin el 1 de delante. */
+    fun feedOf(url: String): String {
+        val number = Regex("ivoox\\.com/.*_sq_f(\\d+)_").find(url)?.groupValues?.get(1)
+            ?: Regex("go\\.ivoox\\.com/sq/(\\d+)").find(url)?.let { "1${it.groupValues[1]}" }
+        return number?.let { "https://feeds.ivoox.com/feed_fg_f${it}_filtro_1.xml" } ?: url
+    }
 
     fun parseApple(json: String): List<Podcast> = JSONObject(json).getJSONArray("results").let { all ->
         (0 until all.length()).map { all.getJSONObject(it) }.filter { it.optString("feedUrl").isNotEmpty() }.map {

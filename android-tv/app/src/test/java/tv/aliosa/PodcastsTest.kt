@@ -69,6 +69,9 @@ class PodcastsTest {
     @Test fun `la pagina de ivoox lleva a su rss`() {
         assertEquals("https://feeds.ivoox.com/feed_fg_f19701_filtro_1.xml", Podcasts.feedOf("https://www.ivoox.com/podcast-documentales-sonoros_sq_f19701_1.html"))
         assertEquals("https://x/rss", Podcasts.feedOf("https://x/rss"))
+        val shared = "¡Te recomiendo que escuches este podcast de iVoox! La Orden Podcast  https://go.ivoox.com/sq/1670243 "
+        assertEquals("https://feeds.ivoox.com/feed_fg_f11670243_filtro_1.xml", Podcasts.feedOf(Podcasts.link(shared)!!))
+        assertEquals(null, Podcasts.link("la orden"))
     }
 
     private fun p(id: String, title: String, vararg topics: Int) = Podcast(id, title, feed = "https://x/$id", topics = topics.toList())

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { catalogue, choose, ivooxId } from './ivoox.mjs'
+import { catalogue, choose, fromFeed, ivooxId } from './ivoox.mjs'
 
 test('el número de iVoox sale de su RSS', () => {
   assert.equal(ivooxId('https://feeds.ivoox.com/feed_fg_f11670243_filtro_1.xml'), '11670243')
@@ -17,5 +17,18 @@ test('por orden de escucha y sin repetidos', () => {
 test('si Apple no contesta, vale el último publicado', async () => {
   const before = { hecho: 1, podcasts: Array(600).fill({ topics: [1] }) }
   const open = async (url) => { if (url === 'antes') return { json: async () => before }; throw new Error('HTTP 403') }
-  assert.equal(await catalogue(open, 'antes', () => 'guardado', 2), before)
+  assert.deepEqual(await catalogue(open, 'antes', () => 'guardado', 2), before)
+})
+
+test('los pedidos salen de su RSS y no entre los primeros', async () => {
+  const rss = `<rss><channel><itunes:author>Yo</itunes:author><title><![CDATA[Uno & dos]]></title><itunes:image href="https://x/i.jpg"/>
+    <item><title><![CDATA[E1]]></title><enclosure url="http://x/1.mp3?a=1&amp;b=2" type="audio/mpeg"/><description><![CDATA[De todo]]></description>
+    <pubDate>Sun, 27 Dec 2026 15:47:48 +0200</pubDate><itunes:duration>02:54:31</itunes:duration><guid>g1</guid></item></channel></rss>`
+  const p = fromFeed(1, [1489], rss)
+  assert.deepEqual([p.title, p.author, p.image, p.episodes], ['Uno & dos', 'Yo', 'https://x/i.jpg',
+    [{ id: 'g1', title: 'E1', url: 'https://x/1.mp3?a=1&b=2', about: 'De todo', date: 1798379268000, seconds: 10471, preview: false }]])
+  const before = { hecho: 1, podcasts: Array.from({ length: 600 }, (_, i) => ({ id: String(i), feed: String(i), topics: [1] })) }
+  const all = await catalogue(async (url) => ({ json: async () => before, text: async () => rss }), 'antes', null, 2)
+  assert.equal(all.podcasts.length, 601)
+  assert.equal(all.podcasts[60].title, 'Uno & dos')
 })

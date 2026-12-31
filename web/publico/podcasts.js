@@ -40,7 +40,9 @@ function remember({ podcast, episode }, second, total) {
 
 /** El catálogo de iVoox (`ivoox.mjs`), por orden de escucha; los que no son de iVoox van sin temas y solo sirven para buscar. Sin él sigue saliendo lo demás. */
 let ivoox = null
-const fromIvoox = () => (ivoox ??= ask('ivoox.json').then((all) => all.podcasts).catch(() => { ivoox = null; return [] }))
+/** Los que Apple no tiene traen aquí sus episodios. */
+const inside = new Map()
+const fromIvoox = () => (ivoox ??= ask('ivoox.json').then((all) => all.podcasts.map(({ episodes, ...p }) => { if (episodes) inside.set(p.id, { podcast: p, episodes }); return p })).catch(() => { ivoox = null; return [] }))
 
 /** Cada pódcast, en un solo sitio: los de iVoox, en las filas de iVoox, salvo los que ya están entre los más escuchados de España. */
 export function mix(rows, ivoox) {
@@ -99,6 +101,14 @@ async function fromApple(words) {
 
 let opened = []
 export async function open(id) {
+  if (id.startsWith('ivoox-')) {
+    await fromIvoox()
+    const found = inside.get(id)
+    if (!found) throw new Problem('No se ha podido cargar ese pódcast. Vuelve a probar en un rato.')
+    const episodes = found.episodes.map((e) => ({ ...e, about: plain(e.about) }))
+    opened = episodes.map((episode) => ({ podcast: found.podcast, episode }))
+    return { podcast: found.podcast, episodes }
+  }
   const { results } = await ask(`https://itunes.apple.com/lookup?id=${encodeURIComponent(id)}&country=ES&entity=podcastEpisode&limit=200`)
   const first = results.find((r) => r.kind === 'podcast')
   if (!first) throw new Problem('Ese pódcast ya no está.')

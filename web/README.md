@@ -26,7 +26,8 @@ pruebas fallan. Las pantallas y funciones nuevas sí hay que escribirlas aquí.
 - Catálogo de iVoox (`ivoox.mjs`): iVoox no tiene uno para otras aplicaciones y su web no admite robots, así que no se toca. Una
   vez al día se miran las listas públicas de Apple por temas y se guardan en `ivoox.json` los pódcast con el RSS en iVoox. También
   lleva los demás más escuchados, sin temas, solo para el buscador. Lo leen la tele, el móvil y esta página. Si Apple no contesta,
-  se queda el último publicado o el `ivoox.json` de esta carpeta. Los que solo están en iVoox no salen: hay que pegar su dirección.
+  se queda el último publicado o el `ivoox.json` de esta carpeta. Los que solo están en iVoox no salen, salvo los de la lista `EXTRA`, que llevan aquí
+  sus episodios; en la tele y el móvil también se puede pegar su dirección.
 - No lleva cámaras, Chromecast ni disco USB. Falta «Voces claras».
 
 ## Las películas del PC

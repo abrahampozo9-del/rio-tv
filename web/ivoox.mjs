@@ -59,12 +59,51 @@ export async function ivoox(open) {
   })))
 }
 
+/** Los que se han pedido y Apple no tiene: su número en iVoox y en qué fila van. */
+const EXTRA = [[12434468, [1489]]]
+
+const xml = (text) => text.replace(/^<!\[CDATA\[([\s\S]*)\]\]>$/, '$1').replace(/&#(x?)([\da-f]+);/gi, (_, x, n) => String.fromCodePoint(parseInt(n, x ? 16 : 10)))
+  .replace(/&(lt|gt|quot|apos|amp);/g, (_, e) => ({ lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' })[e]).trim()
+const tag = (text, name) => xml(text.match(new RegExp(`<${name}(?: [^>]*)?>([\\s\\S]*?)</${name}>`))?.[1].trim() ?? '')
+
+/** Un pódcast de iVoox desde su RSS. Los episodios van aquí porque la página del iPhone no puede leer ese RSS. */
+export function fromFeed(number, topics, text) {
+  const [head, ...items] = text.split(/<item>/)
+  const episodes = items.map((i) => ({
+    id: tag(i, 'guid'), title: tag(i, 'title'), url: xml(i.match(/<enclosure [^>]*url="([^"]+)"/)?.[1] ?? '').replace(/^http:/, 'https:'), about: tag(i, 'description').slice(0, 3000),
+    date: new Date(tag(i, 'pubDate')).getTime() || 0, seconds: tag(i, 'itunes:duration').split(':').reduce((all, n) => all * 60 + (Number(n) || 0), 0),
+    preview: /Escucha este episodio completo<\/a>/.test(i)
+  })).filter((e) => e.url).slice(0, 200)
+  return {
+    id: `ivoox-${number}`, title: tag(head, 'title'), author: tag(head, 'itunes:author'), kind: '', image: head.match(/<itunes:image href="([^"]+)"/)?.[1] ?? '',
+    feed: `https://feeds.ivoox.com/feed_fg_f${number}_filtro_1.xml`, topics, episodes
+  }
+}
+
+/** Van detrás de los primeros: no se sabe cuánto se escuchan, así que no salen entre los más escuchados. */
+async function withExtra(open, all, before) {
+  const old = [...(before?.podcasts ?? []), ...all.podcasts], extra = []
+  for (const [number, topics] of EXTRA) {
+    try {
+      const p = fromFeed(number, topics, await (await open(`https://feeds.ivoox.com/feed_fg_f${number}_filtro_1.xml`)).text())
+      if (!p.title || !p.episodes.length) throw new Error('sin episodios')
+      extra.push(p)
+    } catch (e) {
+      console.warn(`Sin el pódcast ${number}: ${e.message}`)
+      extra.push(...old.filter((p) => p.id === `ivoox-${number}`).slice(0, 1))
+    }
+  }
+  const feeds = new Set(extra.map((p) => p.feed)), rest = all.podcasts.filter((p) => !feeds.has(p.feed))
+  const place = rest.findIndex((p, i) => rest.slice(0, i).filter((q) => q.topics.length).length >= 60)
+  return { ...all, podcasts: place < 0 ? [...rest, ...extra] : [...rest.slice(0, place), ...extra, ...rest.slice(place)] }
+}
+
 const DAY = 20 * 3_600_000
 const enough = (all) => all?.podcasts?.filter((p) => p.topics.length).length >= 500
-/** Una vez al día. Si Apple no contesta como siempre, se queda el último publicado o, sin él, el guardado aquí. */
+/** Las listas, una vez al día; los pedidos, siempre. Si Apple no contesta como siempre, se queda el último publicado o, sin él, el guardado aquí. */
 export async function catalogue(open, published, kept, now = Date.now()) {
   const before = await open(published).then((r) => r.json()).catch(() => null)
-  if (enough(before) && now - before.hecho < DAY) return before
+  if (enough(before) && now - before.hecho < DAY) return withExtra(open, before, before)
   const podcasts = await ivoox(open).catch((e) => { console.warn(`Sin el catálogo de iVoox: ${e.message}`); return [] })
-  return enough({ podcasts }) ? { hecho: now, podcasts } : enough(before) ? before : kept()
+  return withExtra(open, enough({ podcasts }) ? { hecho: now, podcasts } : enough(before) ? before : kept(), before)
 }

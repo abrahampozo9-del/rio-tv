@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lo que se escucha: la carátula a la izquierda; a la derecha, de qué va y los controles -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:baselineAligned="false" android:gravity="center_vertical"
+    android:orientation="horizontal" android:paddingStart="@dimen/margen" android:paddingEnd="@dimen/margen">
+            <ImageView android:id="@+id/image" android:layout_width="300dp" android:layout_height="300dp" android:background="@drawable/card_bg"
+            android:clipToOutline="true" android:contentDescription="@null" android:foreground="@drawable/card_border" android:scaleType="centerCrop" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="40dp" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:id="@+id/podcast" style="@style/Medio" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:ellipsize="end" android:maxLines="1" android:textColor="@color/acento" android:textSize="17sp" />
+            <TextView android:id="@+id/title" style="@style/Titulo" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:ellipsize="end" android:maxLines="3" android:textSize="28sp" />
+            <TextView android:id="@+id/meta" style="@style/Medio" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="6dp" android:ellipsize="end" android:maxLines="1" android:textColor="@color/texto_medio" android:textSize="15sp" />
+            <TextView android:id="@+id/overview" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="12dp" android:ellipsize="end" android:lineSpacingMultiplier="1.15" android:maxLines="5"
+            android:textColor="@color/texto_medio" android:textSize="15sp" />
+            <androidx.media3.ui.PlayerControlView android:id="@+id/controls" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="20dp" app:animation_enabled="false" app:controller_layout_id="@layout/listen_controls" app:show_timeout="0" />
+            <TextView android:id="@+id/status" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp"
+                android:minLines="1" android:textColor="@color/texto_suave" android:textSize="16sp" />
+        </LinearLayout>
+</LinearLayout>

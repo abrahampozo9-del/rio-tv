@@ -3,7 +3,7 @@
 App para Android TV y Chromecast con Google TV: tele en directo
 (lista pública IPTV-org de España) y catálogo personal servido por Jellyfin
 desde un PC de la red local. Una sola cuenta por aparato, inicio con dos
-opciones grandes (TV y CINE SERIES), CÁMARA y AJUSTES debajo, y manejo con el mando del Chromecast (cruceta, OK,
+opciones grandes (TV y CINE SERIES), CÁMARA, PÓDCAST y AJUSTES debajo, y manejo con el mando del Chromecast (cruceta, OK,
 atrás; viendo la TV, arriba/abajo cambia de canal).
 
 Antes se llamaba Aliosa TV: el identificador interno sigue siendo `tv.aliosa`
@@ -94,7 +94,7 @@ guárdala y no la subas. Si se pierde, hay que desinstalar la app una vez.
 ## Qué hace
 
 - Inicio: TV y CINE SERIES, en grande, con el último canal y la película a medias;
-  debajo, CÁMARA y AJUSTES (`SettingsActivity`).
+  debajo, CÁMARA, PÓDCAST y AJUSTES (`SettingsActivity`).
 - CINE SERIES (`CatalogActivity`): filas de carátulas (Continuar viendo,
   Películas, Series) y arriba el título, la sinopsis y el fondo de lo enfocado.
   Reproducción con Media3, directa o transcodificada en el PC según el formato.
@@ -144,6 +144,12 @@ guárdala y no la subas. Si se pierde, hay que desinstalar la app una vez.
   TDTChannels), dice qué ha cambiado y escribe `canales.json`. Publicado en la rama `descargas`, la app lo
   lee cada 12 horas y prueba antes las señales que iban (`Checked`); sin él, todo sigue igual. Nunca quita
   un canal. Las direcciones nuevas de TDTChannels las coge la app sola.
+- PÓDCAST (`Podcasts`, `PodcastsActivity`, `PodcastActivity`, `ListenActivity`, `ListenService`): sin cuenta, clave ni servidor. Los más
+  escuchados en España por temas y el buscador son los públicos de Apple (si falla el buscador, el de fyyd.de); los episodios salen del RSS
+  de cada pódcast, esté en iVoox o donde sea, y el sonido, de su propio servidor. En «Buscar» también se puede pegar la dirección de un RSS
+  o la de un pódcast en iVoox o Apple. De las listas se quita lo que no parece estar en español (`Podcasts.spanish`). Lo que se sigue y por
+  dónde se va se guarda en el aparato. En la tele se para al salir; en el móvil sigue con la pantalla apagada. Los episodios de pago de
+  iVoox traen en su RSS solo un trozo y se marcan «Solo un avance». La publicidad que venga dentro del audio no se toca.
 - Al entrar en TV se abre el último canal visto. Cada canal prueba sus señales de
   reserva antes de saltar, y se ve qué echan ahora y después (`Guide`).
 - CÁMARA (`CameraActivity`): cámaras de la red de casa por RTSP. Con varias, se

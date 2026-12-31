@@ -48,7 +48,7 @@ object Updater {
     private val main = Handler(Looper.getMainLooper())
     private val left = Runnable { background { installReady() } }
     private var screens = 0
-    val inUse get() = screens > 0 || Cast.active // al Chromecast la película le llega por aquí
+    val inUse get() = screens > 0 || Cast.active || ListenService.playing // al Chromecast la película le llega por aquí
 
     val installed: Long
         get() = App.ctx.packageManager.getPackageInfo(App.ctx.packageName, 0).let {

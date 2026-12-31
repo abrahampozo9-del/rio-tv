@@ -52,6 +52,13 @@ class Heading(root: View, private val brief: Boolean = false) {
         listOf(score, rating, quality, genres, languages, overview).forEach { show(it, null) }
     }
 
+    /** Lo que no es ni película ni serie. */
+    fun show(name: String, facts: String, about: String) {
+        text(name)
+        meta.text = facts
+        show(overview, about)
+    }
+
     fun overview(what: String) = show(overview, what)
 
     private fun showLogo(item: Item) {

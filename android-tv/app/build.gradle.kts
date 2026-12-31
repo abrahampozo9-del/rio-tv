@@ -12,8 +12,8 @@ val signingFile = File(System.getenv("ALIOSA_SIGNING") ?: "${System.getProperty(
 val tunel = file("libs/tunel.aar")
 
 // La del móvil lleva su propia cuenta de versiones, que tiene que subir siempre
-val movilCode = 108
-val movilName = "1.1.7"
+val movilCode = 109
+val movilName = "1.2"
 androidComponents.onVariants(androidComponents.selector().withBuildType("movil")) { variant ->
     variant.outputs.forEach {
         it.versionCode.set(movilCode)
@@ -29,8 +29,8 @@ android {
         applicationId = "tv.aliosa"
         minSdk = 23
         targetSdk = 34
-        versionCode = 40
-        versionName = "4.7"
+        versionCode = 41
+        versionName = "4.8"
     }
 
     if (signingFile.exists()) {
@@ -84,6 +84,7 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-hls:1.4.1")
     implementation("androidx.media3:media3-exoplayer-dash:1.4.1") // La Séptima emite en DASH
     implementation("androidx.media3:media3-exoplayer-rtsp:1.4.1") // la cámara de casa
+    implementation("androidx.media3:media3-session:1.4.1") // los pódcast, con la pantalla del móvil apagada
     implementation("androidx.media3:media3-ui:1.4.1")
     implementation("javazoom:jlayer:1.0.1") // el sonido MP2 de Telecinco; licencia LGPL
     if (tunel.exists()) "movilImplementation"(files(tunel))

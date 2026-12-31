@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
-/** Inicio: TV y CINE SERIES en grande y, debajo, CÁMARA y AJUSTES. Cada una cuenta por dónde se iba. */
+/** Inicio: TV y CINE SERIES en grande y, debajo, CÁMARA, PÓDCAST y AJUSTES. Cada una cuenta por dónde se iba. */
 class MainActivity : Screen() {
 
     private var cineJob: Job? = null
@@ -38,6 +38,7 @@ class MainActivity : Screen() {
         option(R.id.tv, LiveActivity::class.java)
         option(R.id.cine, CatalogActivity::class.java)
         option(R.id.camera, CameraActivity::class.java, 1.03f)
+        option(R.id.podcasts, PodcastsActivity::class.java, 1.03f)
         option(R.id.settings, SettingsActivity::class.java)
         val pattern = DateFormat.getBestDateTimePattern(Locale("es"), "EEEEdMMMM")
         findViewById<TextClock>(R.id.date).apply { format12Hour = pattern; format24Hour = pattern }

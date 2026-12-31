@@ -1,5 +1,6 @@
 import * as pc from './jellyfin.js'
 import { close, live, movie } from './reproductor.js'
+import * as pod from './podcasts.js'
 
 const screen = document.getElementById('pantalla')
 
@@ -18,6 +19,7 @@ function h(tag, props = {}, ...children) {
 const paths = {
   tv: 'M21,3H3C1.9,3 1,3.9 1,5v12c0,1.1 0.9,2 2,2h5v2h8v-2h5c1.1,0 1.99,-0.9 1.99,-2L23,5c0,-1.1 -0.9,-2 -2,-2zM21,17H3V5h18v12z',
   cine: 'M18,4l2,4h-3l-2,-4h-2l2,4h-3l-2,-4H8l2,4H7L5,4H4c-1.1,0 -1.99,0.9 -1.99,2L2,18c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V4h-4z',
+  podcast: 'M12,14c1.66,0 3,-1.34 3,-3V5c0,-1.66 -1.34,-3 -3,-3S9,3.34 9,5v6c0,1.66 1.34,3 3,3zM17,11c0,2.76 -2.24,5 -5,5s-5,-2.24 -5,-5H5c0,3.53 2.61,6.43 6,6.92V21h2v-3.08c3.39,-0.49 6,-3.39 6,-6.92h-2z',
   atras: 'M15.4,7.4L14,6l-6,6 6,6 1.4,-1.4L10.8,12z'
 }
 function svg(box, ...shapes) {
@@ -82,7 +84,7 @@ async function home(alive) {
   const cine = h('a', { class: 'grande cine', href: '#/cine' }, h('div', { class: 'pie' }, h('h2', {}, icon('cine'), 'CINE SERIES')))
   screen.replaceChildren(h('div', { class: 'inicio' },
     h('header', {}, logo(), h('span', { class: 'fecha' }, today.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' }))),
-    installHint(), tv, cine, h('a', { class: 'boton', href: '#/ajustes' }, 'AJUSTES')))
+    installHint(), tv, cine, h('a', { class: 'boton podcast', href: '#/podcasts' }, h('span', {}, icon('podcast'), 'PÓDCAST')), h('a', { class: 'boton', href: '#/ajustes' }, 'AJUSTES')))
   const showTv = loadTele().then((sections) => {
     if (!alive()) return
     const { section, channel } = lastChannel(sections), on = programme(channel)
@@ -255,6 +257,55 @@ function episodeList(episodes) {
         e.percent > 0 && e.percent < 100 && bar(e.percent))))))
 }
 
+// ---- Pódcast ----
+
+const square = (href, title, picture, percent = 0) => h('a', { class: 'cuadrada', href }, h('div', { class: 'marco' }, h('span', {}, title), image(picture), percent > 0 && bar(percent)), h('small', {}, title))
+const podcastRow = (title, list, card) => list.length ? h('section', {}, h('h2', {}, title), h('div', { class: 'fila' }, list.map(card))) : ''
+const podcastCard = (p) => square(`#/podcast/${p.id}`, p.title, p.image)
+
+async function podcasts(alive, words) {
+  const field = h('input', { type: 'search', placeholder: 'Buscar un pódcast', 'aria-label': 'Buscar un pódcast', enterkeyhint: 'search', value: words })
+  const form = h('form', { onsubmit: (e) => { e.preventDefault(); field.blur(); location.hash = field.value.trim() ? `#/podcasts/${encodeURIComponent(field.value.trim())}` : '#/podcasts' } }, field)
+  const mine = words ? [] : [podcastRow('Seguir escuchando', pod.started(), (s) => square(`#/escuchar/${encodeURIComponent(s.episode.id)}`, s.episode.title, s.podcast.image, pod.percent(s))),
+    podcastRow('Los que sigues', pod.followed(), podcastCard)]
+  const loading = note(words ? 'Buscando…' : 'Cargando los pódcast…')
+  screen.replaceChildren(header('PÓDCAST', words ? '#/podcasts' : '#/'), form, ...mine, loading)
+  const rows = words ? [[`Resultados de «${words}»`, await pod.search(words)]] : await pod.popular()
+  if (!alive()) return
+  loading.remove()
+  screen.append(...rows.map(([title, list]) => podcastRow(title, list, podcastCard)).filter(Boolean))
+  if (words && !rows[0][1].length) screen.append(note('No se ha encontrado. Prueba con menos palabras.'))
+}
+
+async function podcast(alive, id) {
+  screen.replaceChildren(header('', '#/podcasts'), note('Cargando los episodios…'))
+  const { podcast: p, episodes } = await pod.open(id)
+  if (!alive()) return
+  const follow = h('button', { class: 'boton', onclick: () => { pod.follow(p); name() } })
+  const name = () => { follow.textContent = pod.follows(p) ? 'Dejar de seguir' : 'Seguir' }
+  name()
+  const going = new Map(pod.started().map((s) => [s.episode.id, s])), heard = pod.heard()
+  screen.replaceChildren(header(p.title, '#/podcasts'), h('div', { class: 'programa' }, h('div', { class: 'marco' }, image(p.image)), h('div', {}, h('small', {}, [p.author, p.kind].filter(Boolean).join('  ·  ')), follow)),
+    h('section', { class: 'episodios' }, episodes.map((e) => {
+      const on = going.get(e.id)
+      return h('a', { class: 'canal', href: `#/escuchar/${encodeURIComponent(e.id)}`, onclick: () => pod.play({ podcast: p, episode: e }) },
+        h('div', { class: 'texto entero' }, h('b', {}, e.title), h('small', {}, [pod.day(e.date), on ? pod.left(on) : pod.length(e.seconds), e.preview && 'Solo un avance', heard.has(e.id) && 'Escuchado'].filter(Boolean).join('  ·  ')), on && bar(pod.percent(on))))
+    })), episodes.length ? '' : note('Este pódcast no tiene episodios que se puedan escuchar aquí.'))
+}
+
+/** Lo que suena sigue sonando aunque se vaya a otra pantalla o se apague el móvil. */
+function listen(alive, id) {
+  const what = pod.find(id)
+  if (!what) { location.replace('#/podcasts'); return }
+  const status = h('p', { class: 'nota', role: 'status' })
+  const button = (text, seconds) => h('button', { class: 'boton', onclick: () => pod.skip(seconds) }, text)
+  screen.replaceChildren(header('', `#/podcast/${what.podcast.id}`), h('article', { class: 'escuchar' }, h('div', { class: 'marco' }, image(what.podcast.image)),
+    h('b', { class: 'acento' }, what.podcast.title), h('h2', {}, what.episode.title), h('small', {}, [pod.day(what.episode.date), pod.length(what.episode.seconds)].filter(Boolean).join('  ·  ')),
+    h('div', { class: 'dos' }, button('‹‹  15 s', -15), button('30 s  ››', 30)), status, h('p', { class: 'descripcion' }, what.episode.about)))
+  pod.onStatus((text) => { status.textContent = text })
+  if (!pod.isOn(id) || pod.audio.paused) pod.play(what)
+}
+
 function settings() {
   const { server, user, ready } = pc.account
   const status = h('p', { class: 'nota', role: 'status' })
@@ -305,8 +356,10 @@ async function go() {
   if (shown != null) scrolls.set(shown, scrollY)
   shown = location.hash
   close()
+  pod.leave()
   const [name, ...args] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent)
-  const page = { tv, canal: channel, cine, ficha: detail, ajustes: settings }[name] ?? home
+  const page = { tv, canal: channel, cine, ficha: detail, ajustes: settings, podcasts, podcast, escuchar: listen }[name] ?? home
+  if (name === 'canal') pod.hush() // el pódcast no suena a la vez que la tele
   scrollTo(0, 0)
   const back = scrolls.get(shown) ?? 0
   try { await page(alive, ...args) } catch (e) { fail(alive)(e) }

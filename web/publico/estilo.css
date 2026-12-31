@@ -108,4 +108,20 @@ section > h2 { margin: 18px 0 10px }
 .idioma, .ajustes label { display: grid; gap: 6px; color: var(--suave) }
 select, input { min-height: 50px; width: 100%; border-radius: 12px; border: 1px solid var(--linea); background: var(--tarjeta); color: var(--texto); padding: 0 14px; font-size: max(16px, 1rem) }
 .ajustes, .ajustes form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; max-width: 480px }
+.boton.podcast { background: linear-gradient(100deg, #2E1F45, #583A80) }
+.boton.podcast span { display: flex; align-items: center; gap: 10px }
+.cuadrada { flex: none; width: 132px; display: grid; gap: 6px }
+.cuadrada .marco, .programa .marco, .escuchar .marco { aspect-ratio: 1 }
+.cuadrada small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.programa { display: grid; grid-template-columns: 120px 1fr; gap: 16px; align-items: center; margin-bottom: 16px }
+.programa > div:last-child { display: grid; gap: 10px }
+.canal .texto.entero { padding: 4px 8px }
+.escuchar { display: grid; gap: 12px; max-width: 480px; margin: auto; grid-template-columns: minmax(0, 1fr) }
+.escuchar .marco { width: min(100%, 38dvh, 300px); margin: auto }
+.sonando { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; display: grid; gap: 6px; background: var(--tarjeta); border-top: 1px solid var(--linea); padding: 10px 16px calc(env(safe-area-inset-bottom) + 10px) }
+.sonando a { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.sonando audio { width: 100%; height: 44px }
+body:has(.sonando:not([hidden])) { padding-bottom: calc(env(safe-area-inset-bottom) + 130px) }
+.acento { color: var(--acento) }
+.descripcion { color: var(--medio); white-space: pre-line; overflow-wrap: anywhere }
 @media (orientation: landscape) and (max-height: 500px) { .viendo { position: static } .viendo .video { max-height: 88dvh } .viendo .video.web { height: 88dvh } }

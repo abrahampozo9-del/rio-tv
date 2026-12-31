@@ -21,6 +21,8 @@ pruebas fallan. Las pantallas y funciones nuevas sí hay que escribirlas aquí.
 - Los canales sin señal propia (Mediaset, Atresmedia, parte de Pluto) se abren en su web oficial, en otra ventana.
 - Películas (`jellyfin.js`): siempre por trozos, sin convertir el vídeo cuando el iPhone lo entiende. La calidad se
   ajusta a la conexión medida. Los subtítulos y AirPlay van en el reproductor de Apple.
+- Pódcast (`podcasts.js`): las mismas listas que la tele, pero los episodios los da Apple (los 200 últimos), porque iVoox no
+  deja leer su RSS desde otra web. Por eso aquí no se puede pegar la dirección de un RSS.
 - No lleva cámaras, Chromecast ni disco USB. Falta «Voces claras».
 
 ## Las películas del PC

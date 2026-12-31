@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Los controles del pódcast: siempre a la vista -->
+<merge xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+            <TextView android:id="@id/exo_position" style="@style/Medio" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="16sp" />
+            <androidx.media3.ui.DefaultTimeBar android:id="@id/exo_progress" android:layout_width="0dp"
+                android:layout_height="44dp" android:layout_marginStart="10dp" android:layout_marginEnd="10dp" android:layout_weight="1"
+                app:bar_height="5dp" app:buffered_color="#73FFFFFF" app:played_color="@color/acento" app:scrubber_color="#FFFFFF"
+                app:scrubber_dragged_size="22dp" app:scrubber_enabled_size="14dp" app:touch_target_height="44dp" app:unplayed_color="#40FFFFFF" />
+            <TextView android:id="@id/exo_duration" style="@style/Medio" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textColor="@color/texto_medio" android:textSize="16sp" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center_horizontal" android:layout_marginTop="12dp"
+            android:gravity="center_vertical" android:orientation="horizontal">
+            <ImageButton android:id="@id/exo_rew" style="@style/Boton.Redondo" android:background="@drawable/button_bg" android:contentDescription="Atrás 15 segundos" />
+            <ImageButton android:id="@id/exo_play_pause" style="@style/Boton.Redondo" android:layout_width="64dp" android:layout_height="64dp"
+                android:background="@drawable/button_bg" android:contentDescription="Pausa" android:padding="16dp" />
+            <ImageButton android:id="@id/exo_ffwd" style="@style/Boton.Redondo" android:layout_marginEnd="0dp" android:background="@drawable/button_bg"
+                android:contentDescription="Adelante 30 segundos" />
+        </LinearLayout>
+    </LinearLayout>
+</merge>
